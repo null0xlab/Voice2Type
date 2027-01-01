@@ -149,11 +149,12 @@ fn launch(
     }
     let startup_warning = outcome.warning;
     let config = outcome.config;
+    voice2type_core::i18n::set_ui_language(&config.interface_language);
     let onboarding_visible = !config.onboarding_complete;
     let title = if onboarding_visible {
-        "Voice2Type Setup"
+        voice2type_core::i18n::t("Voice2Type Setup")
     } else {
-        "Voice2Type Settings"
+        voice2type_core::i18n::t("Voice2Type Settings")
     };
     let (size, min_size) = if onboarding_visible {
         (egui::vec2(560.0, 700.0), egui::vec2(520.0, 580.0))

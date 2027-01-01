@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Voice2Type
+Comment=Local voice typing with TinyASR speech recognition
+Exec=voice2type
+Icon=voice2type
+Terminal=false
+Categories=Utility;Accessibility;
+StartupNotify=false

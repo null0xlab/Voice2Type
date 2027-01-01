@@ -1,0 +1,45 @@
+name: Linux
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-3-dev libayatana-appindicator3-dev libasound2-dev libxdo-dev pkg-config
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.95.0
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Check, lint and test
+        run: |
+          cargo fmt --all -- --check
+          cargo xtask lint-comments
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace
+      - name: Build Linux packages
+        run: bash packaging/linux/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Voice2Type-Linux
+          path: |
+            dist/linux/Voice2Type-*.deb
+            dist/linux/Voice2Type-*.tar.gz
+          if-no-files-found: error

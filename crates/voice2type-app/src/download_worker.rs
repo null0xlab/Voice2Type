@@ -13,6 +13,7 @@ use voice2type_asr::{
     install_local_compressed, install_local_uncompressed,
 };
 use voice2type_core::catalog::{self, Pack};
+use voice2type_core::i18n::{t, tf};
 use voice2type_ui::DownloadRowStatus;
 
 const PROGRESS_EMIT_MS: u64 = 100;
@@ -141,7 +142,7 @@ impl Worker {
                     self.rows.insert(
                         id,
                         DownloadRowStatus::Error {
-                            message: "this pack is not in the model catalog".to_string(),
+                            message: t("this pack is not in the model catalog").to_string(),
                         },
                     );
                 }
@@ -384,7 +385,10 @@ impl Worker {
                     self.rows.insert(
                         pack.id.to_string(),
                         DownloadRowStatus::Error {
-                            message: format!("shared speech detector download failed: {error}"),
+                            message: tf(
+                                "shared speech detector download failed: {error}",
+                                &[("error", &error.to_string())],
+                            ),
                         },
                     );
                     return;
@@ -463,16 +467,22 @@ impl Worker {
 
     fn run_import(&mut self, path: &Path) {
         let Some(file_name) = path.file_name().and_then(|name| name.to_str()) else {
-            self.notice("Import failed: the selected file has no usable name", true);
+            self.notice(
+                t("Import failed: the selected file has no usable name"),
+                true,
+            );
             return;
         };
         if !path.is_file() {
-            self.notice("Import failed: the selected file does not exist", true);
+            self.notice(t("Import failed: the selected file does not exist"), true);
             return;
         }
         let compressed = file_name.ends_with(".tzf.gz");
         if !compressed && !file_name.ends_with(".tzf") {
-            self.notice("Import failed: choose a .tzf.gz or .tzf model file", true);
+            self.notice(
+                t("Import failed: choose a .tzf.gz or .tzf model file"),
+                true,
+            );
             return;
         }
         let cancelled = Arc::new(AtomicBool::new(false));
@@ -482,7 +492,10 @@ impl Worker {
             let mut progress_cb = |_progress: DownloadProgress| {};
             if let Err(error) = download_shared_vad(&store, cancelled.clone(), &mut progress_cb) {
                 self.notice(
-                    format!("Import failed: could not install the shared speech detector: {error}"),
+                    tf(
+                        "Import failed: could not install the shared speech detector: {error}",
+                        &[("error", &error.to_string())],
+                    ),
                     true,
                 );
                 return;
@@ -503,17 +516,23 @@ impl Worker {
                         pack.id.to_string(),
                         DownloadRowStatus::Installed { verified: true },
                     );
-                    self.notice(format!("Installed {} from a local file", pack.id), false);
+                    self.notice(
+                        tf("Installed {id} from a local file", &[("id", pack.id)]),
+                        false,
+                    );
                 }
                 Err(error) => {
-                    self.notice(format!("Import failed: {error}"), true);
+                    self.notice(
+                        tf("Import failed: {error}", &[("error", &error.to_string())]),
+                        true,
+                    );
                 }
             }
             return;
         }
         if compressed {
             self.notice(
-                "Import failed: unknown .tzf.gz packs cannot be verified; extract it and import the .tzf file",
+                t("Import failed: unknown .tzf.gz packs cannot be verified; extract it and import the .tzf file"),
                 true,
             );
             return;
@@ -526,12 +545,18 @@ impl Worker {
         let target_dir = store.pack_dir(&id);
         let target_path = store.asr_path(&id);
         if let Err(error) = fs::create_dir_all(&target_dir) {
-            self.notice(format!("Import failed: {error}"), true);
+            self.notice(
+                tf("Import failed: {error}", &[("error", &error.to_string())]),
+                true,
+            );
             return;
         }
         if let Err(error) = fs::copy(path, &target_path) {
             let _ = fs::remove_dir_all(&target_dir);
-            self.notice(format!("Import failed: {error}"), true);
+            self.notice(
+                tf("Import failed: {error}", &[("error", &error.to_string())]),
+                true,
+            );
             return;
         }
         let languages = match local_model_languages(&target_path, &store.vad_path()) {
@@ -539,7 +564,10 @@ impl Worker {
             Err(error) => {
                 let _ = fs::remove_dir_all(&target_dir);
                 self.notice(
-                    format!("Import failed: the model could not be loaded: {error}"),
+                    tf(
+                        "Import failed: the model could not be loaded: {error}",
+                        &[("error", &error.to_string())],
+                    ),
                     true,
                 );
                 return;
@@ -549,7 +577,10 @@ impl Worker {
             Ok(hash) => hash,
             Err(error) => {
                 let _ = fs::remove_dir_all(&target_dir);
-                self.notice(format!("Import failed: {error}"), true);
+                self.notice(
+                    tf("Import failed: {error}", &[("error", &error.to_string())]),
+                    true,
+                );
                 return;
             }
         };
@@ -559,15 +590,17 @@ impl Worker {
         if let Err(error) = register_local_unverified(&store, &id, languages.clone(), sha256, bytes)
         {
             let _ = fs::remove_dir_all(&target_dir);
-            self.notice(format!("Import failed: {error}"), true);
+            self.notice(
+                tf("Import failed: {error}", &[("error", &error.to_string())]),
+                true,
+            );
             return;
         }
         self.reload_registry();
         self.notice(
-            format!(
-                "Imported local model {} for {} (unverified)",
-                id,
-                languages.join(", ")
+            tf(
+                "Imported local model {id} for {languages} (unverified)",
+                &[("id", &id), ("languages", &languages.join(", "))],
             ),
             false,
         );

@@ -1,51 +1,129 @@
+<div align="center">
+
+<img src="assets/logo/png/voice2type-128.png" alt="Voice2Type Calliope lyre logo" width="96">
+
 # Voice2Type
 
-Voice2Type is an open-source, local-only voice typing application written in Rust. The planned product provides offline, system-wide dictation on Windows, macOS and Linux: one-off dictation and optional continuous listening, a floating circular microphone or tray-only indicator, a TinyASR language-pack manager, configurable global shortcuts and a four-tab settings window. There is no telemetry and no network access except model downloads the user explicitly starts.
+**Voice typing that stays local.**
 
-> **Project status:** pre-release, version `0.1.0`. **Only the Windows backend is implemented and verified.** macOS, Linux X11 and Wayland are not implemented, and non-Windows targets are not expected to compile from this tree. There is no packaged installer or signed release yet. See [Platform support](docs/PLATFORM_SUPPORT.md) and [Implementation log](IMPLEMENTATION_LOG.md) for exactly what is built, tested and still open.
+A free, open-source **desktop voice-typing app for Windows** - offline, system-wide dictation with TinyASR, a floating microphone, continuous listening and a fully localized interface.
 
-## Documentation
+[![Windows 11 x86-64](https://img.shields.io/badge/Windows-11%20x64-0078D4?logo=windows&logoColor=white)](#platform-support)
+[![Rust 1.95](https://img.shields.io/badge/Rust-1.95-000000?logo=rust&logoColor=white)](#build-from-source)
+[![Local speech only](https://img.shields.io/badge/Speech-Local%20only-2D6B50)](#privacy)
+[![Interface languages](https://img.shields.io/badge/Interface-249%20languages-1F4E5F)](#languages)
+[![CI](https://github.com/null0xlab/Voice2Type/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/null0xlab/Voice2Type/actions/workflows/windows.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-- [PLAN.md](PLAN.md) - authoritative product, architecture, privacy and milestone specification
-- [IMPLEMENTATION_LOG.md](IMPLEMENTATION_LOG.md) - what exists, what was measured, deviations and remaining work
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) - crates, threads, data flow and storage
-- [docs/PRIVACY.md](docs/PRIVACY.md) - local data, logs, clipboard behavior and network access
-- [docs/PLATFORM_SUPPORT.md](docs/PLATFORM_SUPPORT.md) - platform matrix and Windows limitations
-- [docs/TESTING.md](docs/TESTING.md) - gates, unit tests, manual smoke checks and M0 probes
-- [docs/benchmarks/](docs/benchmarks/) and [docs/reports/](docs/reports/) - measurements and M0 evidence
-- [CHANGELOG.md](CHANGELOG.md) - notable changes
+[Quick Start](#quick-start) · [Features](#why-voice2type) · [Shortcuts](#shortcuts) · [Languages](#languages) · [Documentation](#documentation) · [Contributing](CONTRIBUTING.md)
 
-## Platform status
+</div>
 
-| Platform | Status in this tree |
-| --- | --- |
-| Windows 11 x86-64 | Implemented; unit tests and CLI/IPC/GUI smoke checks pass; full M1/M2 acceptance matrix still in progress |
-| Windows 10 x86-64 | Untested |
-| macOS (arm64 / x86-64) | Not implemented |
-| Linux X11 | Not implemented |
-| Linux Wayland | Not implemented |
+## Why Voice2Type
 
-Only the Windows backend exists under `crates/voice2type-platform/src/windows`. See [docs/PLATFORM_SUPPORT.md](docs/PLATFORM_SUPPORT.md) before planning work on another platform.
+- **Truly local dictation.** Speech recognition runs on your machine with TinyASR and downloaded language packs. Audio and transcripts never leave the device, and there is no telemetry, analytics or automatic update check.
+- **Two ways to dictate.** Use **one-off dictation** for a quick sentence, or turn on **continuous listening** for long writing sessions with per-phrase recognition, automatic pre-roll and an optional phrase separator.
+- **A microphone that stays out of your way.** The floating Calliope microphone never steals focus, can be dragged anywhere, remembers its position, shows your active speech language and offers a right-click language menu. Prefer no floating button? Hide it and keep a tray-only indicator.
+- **Speaks the languages you do.** Choose from 38 TinyASR language packs, download only the ones you need, and switch the dictation language at any time with **Ctrl + Alt + L** - even while the microphone is listening. The floating mic and tray show the active speech language.
+- **An interface in your language.** Pick any of **249 interface languages**, including right-to-left scripts, from a searchable native-name list. Interface translations are embedded in the app, work offline, apply immediately without a restart and fall back to English when a string is missing.
+- **Designed, not assembled.** The Aegean palette, WCAG AA contrast, shape-and-colour microphone states, the original Calliope lyre mark and minimal, cheap motion are shared across the floating mic, tray, onboarding and settings window.
+- **Small and fast.** Release builds use thin LTO and symbol stripping; the Windows installer is about 8 MB and never bundles speech models. See [Performance and size](#performance-and-size).
 
-## Requirements
+## Quick Start
+
+### Install on Windows (recommended)
+
+1. Download `Voice2Type-Setup-0.1.0.exe` from the [Actions](https://github.com/null0xlab/Voice2Type/actions/workflows/windows.yml) tab (artifact **Voice2Type-Windows**) of the latest `main` build, or build it locally with the steps below.
+2. Run the installer. It installs for your user account into `%LOCALAPPDATA%\Programs\Voice2Type`; administrator rights are not required. The installer asks for your language from 60 translated NSIS languages.
+3. On first launch the three-step setup opens:
+   - **Language:** choose your dictation language, select one or more TinyASR packs and wait for them to download and verify.
+   - **Shortcut and microphone:** test the microphone, confirm or change the Talk shortcut and choose the floating mic size.
+   - **Startup:** decide whether Voice2Type starts when you sign in.
+4. Put the cursor into any text field and press **Ctrl + Alt + Space** (or click the floating microphone) and start speaking.
+
+> **Installer notes.** The installer is not code-signed yet, so Windows SmartScreen may ask you to confirm. Uninstalling removes the program, Start Menu shortcuts and registry entries but keeps your settings, logs and downloaded models in your user profile. The installer can be built locally with `powershell -NoProfile -ExecutionPolicy Bypass -File packaging\windows\build.ps1` (requires `makensis` on `PATH`).
+
+### macOS and Linux (not yet supported)
+
+There is no supported macOS or Linux install yet. The repository contains partial platform scaffolding and CI workflows that build a `.dmg`/`.zip` for macOS and a `.deb`/`.tar.gz` for Linux, but the floating overlay, accessibility target checks, password-field detection and system watcher are not implemented there and those builds have not been runtime-verified. See [Platform Support](#platform-support) and [docs/PLATFORM_SUPPORT.md](docs/PLATFORM_SUPPORT.md).
+
+### Build from source
+
+Requirements:
 
 - Windows 11 x86-64 (Windows 10 is untested)
-- Rust `1.95.0` as pinned by `rust-toolchain.toml`; the verified toolchain is `1.95.0-x86_64-pc-windows-gnu`
-- An MSYS2 MinGW-w64 GNU toolchain for linking on Windows
-- Optional: `cargo-deny` 0.22.x on `PATH` to run the dependency gate locally (CI uses `EmbarkStudios/cargo-deny-action`)
-
-## Build and run
+- Rust `1.95.0` via rustup; `rust-toolchain.toml` selects `1.95.0-x86_64-pc-windows-gnu`
+- MSYS2 MinGW-w64 GNU toolchain for linking (`windres` is used for the app icon and version resource)
+- Optional: NSIS 3 (`makensis`) to build the installer
+- Optional: `cargo-deny` 0.22.x on `PATH` for the dependency gate
 
 ```powershell
-cargo build -p voice2type-app --bin voice2type
-.\target\debug\voice2type.exe
+git clone https://github.com/null0xlab/Voice2Type.git
+cd Voice2Type
+cargo build --release -p voice2type-app --bin voice2type
+.\target\release\voice2type.exe
 ```
 
-The first launch opens the three-step setup window: language and downloads, shortcut and microphone, then startup options. Finishing setup registers autostart unless you uncheck the option, marks onboarding complete, hides the window and leaves the app resident in the tray with the floating microphone. Settings can be reopened from the tray, the microphone menu, the Open settings shortcut or `voice2type --settings`.
+Build the installer:
 
-A language pack and the shared speech detector must be installed from the Languages tab or imported locally before dictation can run. Downloaded packs are verified against pinned SHA-256 hashes; see [docs/PRIVACY.md](docs/PRIVACY.md) for the network and storage behavior.
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File packaging\windows\build.ps1
+# -> dist\windows\Voice2Type-Setup-0.1.0.exe
+```
 
-### CLI options
+The first launch is a normal (non-autostart) launch and opens Setup when onboarding is incomplete. Settings reopen from the tray, the microphone right-click menu, the Open settings shortcut or `voice2type --settings`. A language pack and the shared speech detector must be installed from the Languages tab (or imported locally) before dictation can run.
+
+## Two Microphone Modes
+
+| Mode | Best for | Behaviour |
+| --- | --- | --- |
+| **One-off dictation** | A sentence or short paragraph | Press the Talk shortcut or click the mic, speak, and Voice2Type stops on the configured silence timeout (or when you press Talk again) and inserts the final transcript. |
+| **Continuous listening** | Long writing sessions | Stays ready until you stop. Each phrase uses a fresh TinyASR session with pre-roll, inserts a phrase separator when enabled, and re-checks the target before inserting. Auto-pauses on password fields, lock or suspend. |
+
+The floating microphone uses **shape and colour** for every state: idle is a muted dot, listening is a filled teal disc with sound-wave arcs, processing is a ring of dots, paused is two amber pause bars and error is a red warning triangle. A subtle pulse is used only while listening and is kept cheap.
+
+## Shortcuts
+
+| Action | Default | Notes |
+| --- | --- | --- |
+| Talk (one-off dictation) | **Ctrl + Alt + Space** | Configurable, can be disabled or reset |
+| Pause / resume continuous listening | **Ctrl + Alt + P** | Keeps the model loaded while paused |
+| Switch dictation language | **Ctrl + Alt + L** | Works while the microphone is on; cycles installed speech languages |
+| Toggle microphone visibility | Unassigned | Suggested: Ctrl + Alt + H |
+| Open settings | Unassigned | Suggested: Ctrl + Alt + Comma |
+
+Record shortcuts in **Settings → Shortcuts**. Reserved Windows chords (F12, Super key combinations) and duplicates are rejected; a conflicting shortcut keeps its previous binding. The active speech language is always shown on the floating microphone badge and in the tray tooltip and menu.
+
+## Languages
+
+Two language settings are deliberately independent:
+
+- **Interface language** - any of **249 languages** from Google Translate's public language list, shown by native name with search and OS-language detection on first run. Choose it in **Settings → Interface** (or the setup language step); it applies immediately across onboarding, settings, tray, overlay, tooltips, window titles and error messages. Translations are embedded at build time, so switching works offline. Right-to-left languages use RTL row layout, and complex scripts use fonts loaded from the operating system at runtime instead of bundled font files. The Windows installer includes 60 translated NSIS languages.
+- **Dictation language** - 38 TinyASR language packs (some cover several languages). Only installed packs can be chosen; downloading is per pack from the Languages tab and verified by SHA-256. Interface language never implies speech recognition support.
+
+Machine translations are generated at development time and committed under `locales/ui/`. Missing keys fall back to English. See [docs/LOCALIZATION.md](docs/LOCALIZATION.md) for the catalog format, placeholder validation, regeneration commands and how to contribute translation corrections.
+
+## Privacy
+
+- **Local processing.** Speech recognition runs on-device with TinyASR. Audio, partial hypotheses and transcripts are handled in memory only; Voice2Type never writes them to disk or to the runtime log.
+- **Network only when you ask.** The only network requests are model-pack and shared-VAD downloads explicitly started by you, to the pinned Hugging Face revision `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239` over HTTPS, verified against SHA-256 hashes before install. There is no telemetry, crash upload or update check.
+- **Clipboard caveat.** Clipboard-paste mode (used automatically for non-ASCII text and for all text in Clipboard mode) briefly puts the transcript on the system clipboard and then restores the previous contents if nothing else changed it. Use Direct mode or ASCII text in Auto mode to avoid the clipboard.
+- **Diagnostics are safe to share after review.** `voice2type --diagnose` prints paths, configuration and pack metadata only; it contains no audio or transcripts. Review the log before posting it publicly.
+
+Full details of files, logs, IPC and clipboard behaviour are in [docs/PRIVACY.md](docs/PRIVACY.md).
+
+## Local Data
+
+Runtime state lives per user under `%APPDATA%\voice2type\Voice2Type\`:
+
+- `config\config.toml` - settings (schema 3; older schema 1/2 files are migrated in memory/preserved, and schema 3 adds `interface_language` and the default `Ctrl+Alt+L` language shortcut)
+- `data\models\` - installed packs, shared VAD, partial downloads and `installed.json`
+- `data\logs\voice2type.log` - operational log, rotated at 1 MiB to `voice2type.log.old`
+- `data\voice2type.lock` - single-instance lock
+
+Downloaded models and local runtime data are ignored by `.gitignore`; do not post them in issues. The installer never removes this folder on uninstall.
+
+## CLI Options
 
 ```text
 voice2type                Start, or open Settings if already running
@@ -60,60 +138,78 @@ voice2type --autostart-status
 voice2type --help
 ```
 
-With no running instance, `--autostart` launches the resident app and stays running until `--quit` (or the tray/menu Quit item). With an instance already running, it exits 0 immediately. Exit codes are 0 for success, 1 for a runtime failure and 2 for a usage error.
+With no running instance, `--autostart` launches the resident app and stays running until `--quit` (or the tray/menu Quit item). With an instance already running, it exits 0 immediately. Exit codes are 0 for success, 1 for a runtime failure and 2 for a usage error. The release build is a Windows GUI-subsystem executable with no console window; capture its CLI output with `Start-Process -Wait` and redirected streams, or run it from `cmd.exe`/a console host.
 
-The release build is a Windows GUI-subsystem executable with no console window. In PowerShell, capture its CLI output with `Start-Process -Wait` and redirected stdout/stderr, or run it from `cmd.exe`/a console host; see [docs/TESTING.md](docs/TESTING.md).
+## Performance and Size
 
-## Privacy
+The reported "228 MB" was the unstripped **debug** executable (`target\debug\voice2type.exe`). The release profile (thin LTO, `strip = true`, `codegen-units = 1`) produces an executable around 18.8 MB and the NSIS installer compresses it to about 8 MB - well under the 20 MB target. Speech models are never included in the installer; they are downloaded separately on request.
 
-- Speech recognition runs locally with TinyASR and downloaded model packs. Voice2Type does not write audio or transcripts to disk or logs.
-- Network access happens only for model downloads the user starts, against the pinned Hugging Face revision `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239` over HTTPS. Compressed and, where pinned, uncompressed SHA-256 hashes are verified before install.
-- There is no telemetry, analytics, crash upload or automatic update check.
-- `voice2type --diagnose` prints configuration, paths and pack metadata only; it contains no audio and no transcripts.
-- Clipboard paste mode briefly places the transcript on the system clipboard so it can be pasted into the focused app, then restores the previous clipboard if it was not changed. Clipboard history tools can observe it during that window; Direct and ASCII Auto modes avoid the clipboard.
+Measured before/after improvements on Windows 11 x86-64 (details, method and limitations in [docs/benchmarks/2027-01-01-windows-x86_64.md](docs/benchmarks/2027-01-01-windows-x86_64.md)):
 
-The full data-flow and retention details, including local files and log content, are in [docs/PRIVACY.md](docs/PRIVACY.md).
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| Startup to first window | ~131.5 ms | median 91 ms (range 43-124 ms over 5 runs) |
+| Hidden resident idle, one core | 24.3% | 0.31% |
+| Settings window open and idle, one core | ~25% | 5.65% |
+| Hidden overlay idle, one core | (covered by idle loop) | 0.21% |
+| One-off listening with silence, one core | 186.8% | 30.55% |
+| Hidden idle working set / private | ~85.7 MB / 40.8 MB | 87.6 MB / 44.3 MB |
 
-## Local data
+Fixes behind these numbers: the main eframe loop now schedules event-driven repaints (50 ms active, 200 ms visible-idle, 500 ms hidden) instead of unconditionally repainting every 50 ms, skips UI layout entirely while the root window is hidden; the Windows overlay renders animation at 20 fps instead of 30 fps, reuses scratch buffers, blocks while hidden and polls at 40 ms only while visible or animated. Streaming Bengali/English speech-to-text latency was not modified; the recorded single-run M0 numbers remain in the benchmark record. Direct UI frame-time instrumentation has not been added yet.
 
-Runtime state lives per user under `%APPDATA%\voice2type\Voice2Type\`:
+## Platform Support
 
-- `config\config.toml` - settings (schema 2)
-- `data\models\` - installed packs, shared VAD, partial downloads and `installed.json`
-- `data\logs\voice2type.log` - operational log, rotated at 1 MiB to `voice2type.log.old`
-- `data\voice2type.lock` - single-instance lock
+| Platform | Status |
+| --- | --- |
+| Windows 11 x86-64 | **Implemented and verified** on Windows 11 build 26300 with the GNU toolchain: gates, release build, installer install/run/uninstall and manual app checks |
+| Windows 10 x86-64 | Not tested |
+| Windows on ARM64 | Not implemented or tested |
+| macOS (arm64 / x86-64) | **Partial port / unverified.** Platform module scaffolding (clipboard, enigo text/paste injection, global hotkeys, autostart, fallback monitor info, eframe UI, localization) and packaging/CI workflow exist, but the floating overlay, accessibility target checks, password-field detection and system watcher are not implemented. Not a supported runtime yet. |
+| Linux X11 / Wayland | **Partial port / unverified.** Same shared scaffolding as macOS plus clipboard-rs/enigo dependencies and `.deb`/tarball packaging in CI. No X11/Wayland overlay, focus or target inspection, portals or layer-shell host exist. Not a supported runtime yet. |
 
-These files and downloaded models are local runtime data and are ignored by `.gitignore`. Do not include them in issues or pull requests.
+Windows is the only runtime that has been tested by the maintainers. Linux and macOS are built and packaged in GitHub Actions as a structural porting baseline; see [docs/PLATFORM_SUPPORT.md](docs/PLATFORM_SUPPORT.md) for the exact feature matrix and known gaps.
 
-## Gates
+## Troubleshooting
 
-```powershell
-cargo fmt --all -- --check
-cargo xtask lint-comments
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-cargo deny check
-```
+- **No speech recognition / "No model for this language".** Install a TinyASR pack covering the active speech language in **Settings → Languages** (or **Setup → Language**). Interface language does not install speech models.
+- **Microphone shows disconnected.** Recoverable Windows audio notifications (for example Intel Smart Sound Technology's first-packet `Xrun`) no longer disconnect the app. Check the microphone in **Settings → General → Test microphone** and confirm Windows microphone privacy access is enabled for desktop apps.
+- **Insertion is blocked.** Voice2Type refuses to type into password fields and into windows running as administrator while Voice2Type itself is not elevated; the status message tells you which case applied. Run Voice2Type elevated or use a standard window.
+- **A shortcut does nothing.** Another app may own the chord. Open **Settings → Shortcuts** to see the conflict and choose another binding; duplicate and reserved chords are rejected.
+- **Text in some scripts renders as boxes.** Voice2Type loads system fonts at runtime; install the matching OS language font pack (for example Nirmala UI/Noto for Indic scripts or the CJK/Arabic font features for your Windows edition) and restart the app.
+- **SmartScreen warns about the installer.** The installer is not code-signed; choose **More info → Run anyway**, or build it yourself from this repository.
+- **Unsigned release status.** No GitHub Release is published yet; Actions build artifacts are the current distribution channel.
 
-`scripts/check-gates.ps1` runs the same sequence on Windows and requires `cargo-deny` on `PATH`. The GitHub Actions workflow in [.github/workflows/windows.yml](.github/workflows/windows.yml) is configured to run the gates on `windows-latest` with MSYS2 MinGW-w64; it has not been executed in GitHub Actions yet.
+## Documentation
 
-The workspace enforces a no-inline-Rust-comments rule through `cargo xtask lint-comments`. Contributed Rust must be formatted and clippy-clean; see [CONTRIBUTING.md](CONTRIBUTING.md).
+| Guide | What you will find |
+| --- | --- |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Crates, runtime threads, data flow, storage and tooling |
+| [docs/PRIVACY.md](docs/PRIVACY.md) | What is processed in memory, written to disk, sent over the network and kept off limits |
+| [docs/PLATFORM_SUPPORT.md](docs/PLATFORM_SUPPORT.md) | Feature-by-feature platform status and limitations |
+| [docs/TESTING.md](docs/TESTING.md) | Gates, unit coverage, smoke checks and verification results |
+| [docs/LOCALIZATION.md](docs/LOCALIZATION.md) | Interface translation catalogs, validation, installer languages and contributor corrections |
+| [docs/BRAND_GUIDE.md](docs/BRAND_GUIDE.md) | Calliope lyre mark, Aegean palette, state icons and usage rules |
+| [docs/benchmarks/](docs/benchmarks/) | Dated measurement records with methods and missing metrics |
+| [PLAN.md](PLAN.md) | Product, architecture, privacy and milestone specification |
+| [IMPLEMENTATION_LOG.md](IMPLEMENTATION_LOG.md) | What is actually built, measured, verified and still open |
+| [CHANGELOG.md](CHANGELOG.md) | Release history and known limitations |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Development workflow, gates, project principles and review process |
+| [SECURITY.md](SECURITY.md) | Private vulnerability reporting |
+| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Community expectations |
 
-## Tests, fixtures and measurements
+## Contributing
 
-`tests/fixtures` contains four 16 kHz mono WAV files from the Google FLEURS `dev` split under CC-BY-4.0, with attribution and reference transcripts in [tests/fixtures/README.md](tests/fixtures/README.md) and `manifest.json`. M0 probe evidence is in [docs/reports/](docs/reports/). The measurement record for 2027-01-01 is in [docs/benchmarks/2027-01-01-windows-x86_64.md](docs/benchmarks/2027-01-01-windows-x86_64.md); metrics that have not been measured are listed explicitly rather than estimated.
+Contributions, bug reports, translation corrections and platform work are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request, follow the [Code of Conduct](CODE_OF_CONDUCT.md), and use the issue forms for bugs and feature requests. Delivered Rust code must stay free of inline comments (`cargo xtask lint-comments`), formatted and clippy-clean. Translation fixes can be made directly in `locales/ui/<code>.json`; see [docs/LOCALIZATION.md](docs/LOCALIZATION.md).
 
-Known open verification items include live Hugging Face download testing, end-to-end insertion into real target applications, the full continuous-listening edge-case matrix, and performance/memory/battery/network measurements. Details are in [IMPLEMENTATION_LOG.md](IMPLEMENTATION_LOG.md).
+If Voice2Type helps you, consider starring the repo and sharing it: #VoiceTyping #SpeechToText #LocalAI #Accessibility #Rust
 
-## Contributing and community
+## Credits and License
 
-Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request, follow the [Code of Conduct](CODE_OF_CONDUCT.md), and use the issue forms for bugs and feature requests. Do not post audio, transcripts, clipboard contents or personal paths in issues; report security vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+Voice2Type application code and the original Calliope lyre artwork are licensed under the **MIT License** - see [LICENSE](LICENSE).
 
-## Licence
+- Speech recognition: [TinyASR](https://github.com/TelegramMessenger/TinyASR) is vendored at commit `ded454fb883c967cbb970a866170ada4b7f85fc9` under Apache-2.0; model packs are downloaded separately from the pinned Hugging Face revision and retain their upstream Apache-2.0 licence.
+- Test audio fixtures: Google FLEURS `dev` split under CC-BY-4.0; see [tests/fixtures/README.md](tests/fixtures/README.md).
+- Interface fonts: not bundled; loaded from system fonts at runtime.
+- Third-party Rust crates retain their own licences; the full attribution summary is in [NOTICE](NOTICE) and the dependency policy in `deny.toml`.
 
-Voice2Type application code is licensed under **MIT OR Apache-2.0**:
-
-- [LICENSE-MIT](LICENSE-MIT)
-- [LICENSE-APACHE](LICENSE-APACHE)
-
-Bundled fonts, test fixtures, vendored TinyASR source and third-party dependencies retain their own licences and attribution; see [NOTICE](NOTICE), [assets/fonts/OFL.txt](assets/fonts/OFL.txt), [vendor/tinyasr/LICENSE](vendor/tinyasr/LICENSE), [tests/fixtures/README.md](tests/fixtures/README.md) and `deny.toml`.
+MIT © [null0xlab](https://github.com/null0xlab)

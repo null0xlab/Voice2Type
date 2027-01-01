@@ -3,8 +3,13 @@ name = "voice2type-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
 rust-version.workspace = true
 
 [dependencies]
 serde.workspace = true
 toml.workspace = true
+
+[build-dependencies]
+serde_json.workspace = true

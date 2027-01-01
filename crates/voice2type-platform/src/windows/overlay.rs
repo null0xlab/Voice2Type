@@ -43,7 +43,7 @@ const OVERLAY_CLASS: PCWSTR = w!("Voice2TypeOverlayHost");
 const GL_CLASS: PCWSTR = w!("Voice2TypeOverlayGL");
 const OVERLAY_WINDOW_TITLE: PCWSTR = w!("Voice2Type");
 const DRAG_THRESHOLD_LOGICAL_PX: f32 = 4.0;
-const ANIMATION_FRAME_MS: u64 = 33;
+const ANIMATION_FRAME_MS: u64 = 50;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OverlayPlacement {
@@ -262,6 +262,7 @@ struct Host {
     time_origin: Instant,
     dpi_scale_dirty: bool,
     transparent: bool,
+    scratch: Vec<u8>,
 }
 
 impl Host {
@@ -411,6 +412,7 @@ impl Host {
             time_origin: Instant::now(),
             dpi_scale_dirty: false,
             transparent: false,
+            scratch: Vec::new(),
         };
         let _ = unsafe {
             SetWindowPos(
@@ -548,14 +550,24 @@ impl Host {
             }
         }
         self.update_transparency();
+        if !self.model.visible && self.drag.is_none() {
+            return match self.command_rx.recv() {
+                Ok(command) => {
+                    if self.handle_command(command) {
+                        HostStep::Exit
+                    } else {
+                        HostStep::Continue
+                    }
+                }
+                Err(_) => HostStep::Exit,
+            };
+        }
         let timeout = if self.drag.is_some() {
             Duration::from_millis(8)
         } else if animating {
-            Duration::from_millis(16)
-        } else if self.model.visible {
-            Duration::from_millis(12)
+            Duration::from_millis(20)
         } else {
-            Duration::from_millis(30)
+            Duration::from_millis(40)
         };
         match self.command_rx.recv_timeout(timeout) {
             Ok(command) => {
@@ -1101,12 +1113,15 @@ impl Host {
         });
         let primitives = self.ctx.tessellate(output.shapes, ppp);
         let mut textures_delta = output.textures_delta;
-        let mut pixels = vec![0u8; (width as usize) * (height as usize) * 4];
+        let pixel_len = (width as usize) * (height as usize) * 4;
+        self.scratch.clear();
+        self.scratch.resize(pixel_len, 0);
         {
             let targets = self
                 .targets
                 .as_ref()
                 .ok_or_else(|| "render targets missing".to_string())?;
+            let pixels = self.scratch.as_mut_slice();
             unsafe {
                 self.gl
                     .bind_framebuffer(glow::FRAMEBUFFER, Some(targets.fbo));
@@ -1125,11 +1140,12 @@ impl Host {
                     height as i32,
                     glow::RGBA,
                     glow::UNSIGNED_BYTE,
-                    glow::PixelPackData::Slice(Some(&mut pixels)),
+                    glow::PixelPackData::Slice(Some(pixels)),
                 );
                 self.gl.bind_framebuffer(glow::FRAMEBUFFER, None);
             }
         }
+        let pixels = &self.scratch;
         for free in &textures_delta.free {
             let _ = free;
         }

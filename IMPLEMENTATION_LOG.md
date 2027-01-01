@@ -1,9 +1,9 @@
 # Voice2Type Implementation Log
 
-- Last updated: 2027-01-01 (local machine date; runtime logs written in UTC use 2026-12-31)
-- Authoritative specification: [PLAN.md](PLAN.md) (Phase 1, plan date 2026-12-31)
+- Last updated: 2027-01-01 (local machine date; runtime logs written in UTC may show 2026-12-31)
+- Specification: [PLAN.md](PLAN.md) (Phase 1, plan date 2026-12-31), with the scope updates delivered in this session recorded below
 - Application: Voice2Type, executable `voice2type`, bundle id `dev.voice2type.app`, version `0.1.0`
-- Licence: MIT OR Apache-2.0
+- Licence: MIT (application code, original Calliope lyre artwork and documentation); vendored TinyASR remains Apache-2.0 and FLEURS fixtures remain CC-BY-4.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE)
 
 This log records what was actually built, what was measured, which gates were run and what remains open. It deliberately does not claim results for platforms or acceptance checks that were not executed.
 
@@ -12,13 +12,13 @@ This log records what was actually built, what was measured, which gates were ru
 | Area | State | Evidence |
 | --- | --- | --- |
 | Workspace and pinned inputs | Built | 5 workspace crates plus `xtask`; Rust 1.95.0; TinyASR vendored at `ded454fb883c967cbb970a866170ada4b7f85fc9`; model revision `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239` |
-| Windows build and gates | Passing | `cargo fmt`, `cargo xtask lint-comments`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo deny check` all exited 0 on 2027-01-01 |
-| M0 proof of concept | Partially accepted on Windows only | `docs/reports/m0-*.json`; see section 5 for the Bengali reference-text gap and the platform coverage gap |
-| M1 Windows core alpha | Implemented in the Windows tree; acceptance matrix not fully executed | Code and unit tests exist; see section 6 for verified versus unverified items |
-| M2 continuous listening, full settings, lifecycle | Implemented in the Windows tree; acceptance matrix not fully executed | Code and unit tests exist; see section 7 |
-| M3 macOS / Linux X11 | Not implemented | No `src/macos` or `src/linux` backends exist; non-Windows builds are not supported by this tree |
-| M4 Linux Wayland | Not implemented | No capability tiers, portals, layer-shell host, or `--action` compositor testing |
-| M5 release hardening and packaging | Not started | No installers, signing, SBOM, release docs or performance report |
+| Windows build and gates | Passing locally | `cargo fmt`, `cargo xtask lint-comments`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (152 tests), `cargo deny check`, `python tools/i18n/i18n.py validate` (244 keys x 249 languages) on 2027-01-01 |
+| M0 proof of concept | Partially accepted on Windows only | `docs/reports/m0-*.json`; Bengali exact-match gap remains and is documented in the benchmark record |
+| M1 Windows core alpha | Implemented; acceptance matrix partly executed | Code and unit tests exist; verified checks and gaps below |
+| M2 continuous listening, full settings, lifecycle | Implemented; acceptance matrix partly executed | Five-tab settings, three-step onboarding, interface localization, preview, continuous mode, tray, hidden mic and switch-language shortcut implemented |
+| M3 macOS / Linux X11 | Partial scaffold, not runtime-verified | `src/macos` and `src/linux` share clipboard/injection/hotkeys/autostart and compile/package in CI; no native overlay, accessibility target checks, watcher or monitor enumeration yet |
+| M4 Linux Wayland | Not implemented | No capability tiers, portals, layer-shell host or compositor tests; same partial scaffold as Linux X11 |
+| M5 release hardening and packaging | Windows installer built and smoke-tested; signing/open items remain | NSIS 3 per-user installer with 60 languages, uninstall preserving profile; unsigned; no GitHub Release; SBOM and full acceptance/benchmark matrices open |
 | M6 post-0.1 candidates | Not started | Out of scope for 0.1 |
 
 ## 2. Environment used for verification
@@ -27,68 +27,49 @@ This log records what was actually built, what was measured, which gates were ru
 - CPU: Intel Core i5-10310U, 4 cores / 8 logical processors
 - RAM: 15.73 GB reported by the OS
 - GPU: Intel UHD Graphics, driver 31.0.101.2137
-- Rust: `rustc 1.95.0 (59807616e 2026-04-14)`, LLVM 22.1.2, host `x86_64-pc-windows-gnu`; `cargo 1.95.0 (f2d3ce0bd 2026-03-21)`
-- Rustup toolchain: `1.95.0-x86_64-pc-windows-gnu` (active and default)
-- C toolchain: MSYS2 MinGW-w64 GNU toolchain, not MSVC (see deviations in section 4)
-- `cargo-deny`: 0.22.3, official `x86_64-pc-windows-msvc` release archive downloaded to a temporary directory; the archive SHA-256 (`244ce1116e926a0c16dec32fffcaac92f6580c14768c8609c3be6861291d724c`) matched the published `.sha256` file, and the extracted `cargo-deny.exe` has SHA-256 `634edbb3b40146edad493c73167f40d39f83635488282b2ee16ce122119b2552`; it is not installed globally on this machine
+- Rust: `rustc 1.95.0 (59807616e 2026-04-14)`, host `x86_64-pc-windows-gnu`; `cargo 1.95.0`
+- C toolchain: MSYS2 MinGW-w64 GNU toolchain (not MSVC)
+- `cargo-deny`: 0.22.3 official release binary used from a temporary directory and placed on `PATH` for gate runs
 
-No macOS or Linux machine was available. Nothing in this log was measured on macOS, Linux X11 or Wayland.
+No macOS or Linux machine was available. Nothing in this log was measured at runtime on macOS, Linux X11 or Wayland. macOS/Linux workflows in GitHub Actions compile, lint, test and package the scaffold only.
 
-## 3. Workspace and files added
+## 3. Delivered inventory
 
-- `Cargo.toml` / `Cargo.lock`: workspace `resolver = "3"`, edition 2024, `rust-version = "1.95"`, pinned TinyASR path dependency, pinned crate versions.
-- `crates/voice2type-core`: catalog, config schema 2 and migration, state machines, gate, insertion rules, IPC encoding, position, shortcut model, text assembly.
-- `crates/voice2type-asr`: TinyASR wrapper, audio decoding/resampling, download and checksum verification, model store.
-- `crates/voice2type-platform`: hotkey manager and Windows backends (autostart, clipboard, injection, input, overlay host, target/UIA inspection, WTS/power/device watcher, window utilities).
-- `crates/voice2type-ui`: theme and fonts, onboarding, four-tab settings, shortcut recorder, overlay widget/layout, icons, snapshot views.
-- `crates/voice2type-app`: `voice2type` binary with CLI, IPC, single-instance lock, controller, audio thread, ASR worker, download worker, injector, logging, tray, eframe host; plus `poc` and `platform_probe` binaries used for M0 evidence.
-- `tools/xtask`: token-aware `cargo xtask lint-comments` checking all workspace Rust files for `//`, `///`, `//!` and `/* */` (including inside nested block comments), while ignoring comment markers inside string, byte-string, C-string, raw-string and character literals.
-- `deny.toml`: advisory, licence, ban and source policy.
-- `.cargo/config.toml`: `cargo xtask` alias.
-- `.gitignore`: ignores build output, downloaded models, packaging output, logs and generated archives.
-- `scripts/check-gates.ps1`: runs the full local gate sequence.
-- `.github/workflows/windows.yml`: Windows GNU CI workflow running the gates on `windows-latest` with MSYS2 MinGW-w64 and `cargo-deny-action`. Not executed in this session because the directory is not a git repository and has no remote.
-- `assets/fonts/NotoSansBengali-Regular.ttf` with `OFL.txt`; icons are generated in code by `voice2type-ui`.
-- `tests/fixtures`: four CC-BY-4.0 FLEURS WAV files, `manifest.json`, `README.md`.
-- `docs/reports`: M0 evidence JSON files.
-- `docs/benchmarks/2027-01-01-windows-x86_64.md`: record of the measurements that exist so far, with missing metrics listed explicitly.
-- Open-source project files: `LICENSE-MIT`, `LICENSE-APACHE` (the standard Apache License 2.0 text, copied from the local Cargo registry copy of `serde` and SHA-256 checked against it), `NOTICE`, `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1), `CHANGELOG.md`, and `.editorconfig`.
-- Open-source documentation: `docs/README.md` (index), `docs/ARCHITECTURE.md`, `docs/PRIVACY.md`, `docs/PLATFORM_SUPPORT.md`, `docs/TESTING.md`.
-- GitHub collaboration templates and automation: `.github/ISSUE_TEMPLATE/bug_report.yml`, `.github/ISSUE_TEMPLATE/feature_request.yml`, `.github/ISSUE_TEMPLATE/config.yml`, `.github/pull_request_template.md`, `.github/dependabot.yml`; `.github/workflows/windows.yml` now also has `workflow_dispatch`, a concurrency group and a 60-minute job timeout.
-- No personal contact address, maintainer identity, repository URL or funding link is invented in these files. `SECURITY.md` and `CODE_OF_CONDUCT.md` point to GitHub's private vulnerability reporting and repository profile once a hosting repository exists.
+- `Cargo.toml` / `Cargo.lock`: workspace with edition 2024, `rust-version = "1.95"`, real repository/homepage metadata for `https://github.com/null0xlab/Voice2Type`, release profile `lto = "thin"`, `strip = true`, `codegen-units = 1`.
+- `crates/voice2type-core`: catalog; config schema 3 with schema 1/2 migration; state machines; gate; insertion rules; IPC; microphone position; shortcut model with default `Ctrl+Alt+L` SwitchLanguage; text assembly; embedded localization lookup/formatting (`src/i18n.rs` with `build.rs`).
+- `crates/voice2type-asr`: TinyASR wrapper, WAV decode/resample, download with Range resume and checksum verification, model store.
+- `crates/voice2type-platform`: `global-hotkey` manager, shared `autostart.rs` and `inject.rs`; verified Windows modules (clipboard, input, overlay host, target/UIA inspection, WTS/power/device watcher, window utilities); partial Linux/macOS scaffolds with clipboard, enigo injection, placeholder overlay/target/watcher/window modules.
+- `crates/voice2type-ui`: Aegean palette and tokens, runtime system-font discovery (no bundled fonts), Calliope lyre in-app icons, onboarding, **five-tab** settings (General, Shortcuts, Languages, Interface, Appearance), shortcut recorder, overlay/bubble layout and snapshots, RTL-aware layout.
+- `crates/voice2type-app`: `voice2type` resident app with event-driven eframe host and hidden-root UI skip, audio thread, ASR worker, download worker, injector, logging, localized tray, IPC/single-instance lock, CLI; `voice2type-poc` and `voice2type-platform-probe` diagnostic binaries; Windows `app.rc` and `build.rs` resource embedding.
+- `tools/xtask`: token-aware `cargo xtask lint-comments` enforcing no inline Rust comments outside vendor/build directories.
+- `tools/i18n`: `i18n.py` (`fetch-languages`, `extract`, `validate`, `translate`) and `gen_nsis_langs.py` generating UTF-8-BOM NSIS language/string includes.
+- `tools/brand/generate_logo.py`: one vector geometry generating all Calliope SVGs, PNG sizes, monochrome/tray exports, `.ico` and `.icns` under `assets/logo/`.
+- `locales/`: `languages.json` (249 languages, no `auto`), `ui/en.json` and 248 locale catalogs with 244 keys each, plus `dynamic-keys.txt` and `installer-keys.txt`.
+- `packaging/`: Windows NSIS installer and generated 60-language includes; Linux `.deb`/tarball build script and desktop entry; macOS `.app`/`.dmg`/`.zip` build script and Info.plist.
+- `.github/workflows/`: Windows gates + installer artifact (with `workflow_dispatch`), Linux and macOS structural build/package workflows; Dependabot, issue forms and PR template.
+- Documentation: [README.md](README.md) in the style of the reference voice2txt project, [docs/LOCALIZATION.md](docs/LOCALIZATION.md), [docs/BRAND_GUIDE.md](docs/BRAND_GUIDE.md), updated architecture, privacy, platform, testing, index, [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [NOTICE](NOTICE) and single [LICENSE](LICENSE) (MIT).
+- Unchanged from baseline: vendored TinyASR, FLEURS audio fixtures, M0 evidence JSON, issue/PR templates, `deny.toml`, `.cargo/config.toml`, `scripts/check-gates.ps1`, `.editorconfig`.
 
-## 4. Deviations from PLAN.md
+## 4. Scope updates and deviations from PLAN.md
 
-1. **GNU instead of MSVC toolchain.** The machine has no MSVC build tools, so the workspace is built with `1.95.0-x86_64-pc-windows-gnu` via MSYS2 MinGW-w64. Release artifacts are therefore GNU-linked; M5 packaging must either validate this target or switch to MSVC in CI with the same code and gates.
-2. **TinyASR vendored as a workspace-excluded path dependency.** PLAN allowed `cargo vendor` or a mirrored checkout for reproducible offline builds. The pinned commit is copied to `vendor/tinyasr`, excluded from the workspace, and referenced as `tinyasr = { path = "vendor/tinyasr", version = "0.1.0" }`. The version field was added because `cargo deny` rejects path/workspace dependencies without a version as wildcard dependencies.
-3. **Controller is synchronous and owned by the eframe `App`.** PLAN described a controller actor. The implementation keeps a `Controller` struct inside `UiHost`, driven by `Controller::tick` at 50 ms and by IPC/hotkey/tray/overlay events; audio, ASR, download and injection work run on their own threads and communicate with the controller over channels.
-4. **One eframe root viewport serves both onboarding and settings.** Instead of separate setup and settings windows, a single viewport is hidden or shown and retitled with `ViewportCommand` (`Voice2Type Setup` / `Voice2Type Settings`). The floating microphone and live bubble use a separate native Win32 layered overlay host (`Voice2TypeOverlayHost`), not the eframe viewport.
-5. **Raw Win32 modules instead of third-party clipboard/tray helpers where needed.** Clipboard snapshot/restore and the layered no-activate overlay are implemented directly against Win32 in `voice2type-platform/src/windows`. The parent-console attach for CLI output in the GUI-subsystem release binary also uses `windows-sys` directly from `voice2type-app/src/main.rs` under `cfg(target_os = "windows")`, so unsafe Win32 usage is not strictly confined to `voice2type-platform`.
-6. **IPC framing and timing.** Commands are encoded as UTF-8 lines; the client appends `\n`, connects with an 800 ms timeout and retries when starting a new instance. The server accepts an optional trailing newline. `Controller::start` now logs `IPC listener unavailable` instead of silently ignoring listener failure. Without the newline and connect timeout the previous client/server pair deadlocked on Windows named pipes.
-7. **Hotkey conflict mapping.** `HotkeyManager::register` tries the new hotkey before unregistering the old one; an identical already-registered hotkey for the same action succeeds, while a duplicate chord for another action or a `RegisterHotKey` failure becomes `PlatformError::Conflict`. The UI host maps `PlatformError::Unsupported(reason)` to `ShortcutError::Reserved`.
-8. **`--quit` is a distinct CLI variant.** It sends `Quit` when an instance is running and exits 0 when no instance exists; it never launches the app. `--action talk|pause|toggle-mic|next-language|settings` and `--trigger` still start the app with a pending command when needed. `--autostart` with no running instance launches the resident app in-process (it stays running until quit); with the lock already held it exits 0 immediately.
-9. **Startup resume scheduling.** `schedule_startup_resume` resets the startup timer so resumed continuous listening starts 2 seconds after launch, including the autostart launch.
-10. **Cargo-deny policy.** `deny.toml` allows the licence set actually present in the resolved graph (0BSD, Apache-2.0, Apache-2.0 WITH LLVM-exception, BSD-2-Clause, BSD-3-Clause, BSL-1.0, CC0-1.0, CDLA-Permissive-2.0, ISC, MIT, MIT-0, MPL-2.0, OFL-1.1, Ubuntu-font-1.0, Unicode-3.0, Unlicense, Zlib), denies wildcard dependencies and unknown registries/git sources, and treats duplicate versions as warnings. There are 36 crates with more than one resolved version; this is reported as warnings and should be reviewed at release time.
-11. **Workspace metadata.** The placeholder `repository = "https://example.invalid/voice2type"` was removed from `Cargo.toml`; add the real repository URL when one exists. Crate path dependencies now carry `version = "0.1.0"`.
-12. **Comment lint is implemented in `xtask` rather than a standalone tool.** `cargo xtask lint-comments` checks all `.rs` files except `target`, `vendor`, `.git`, `node_modules`, `dist` and `artifacts`. It passes on 50 Rust files.
-13. **No git repository.** The working directory is not a git repository. No commit, tag, push or publish was performed.
-14. **`--autostart-status` added to CLI help.** The argument already existed in the parser and is used by smoke tests; the help text was updated to list it.
+1. **Licence changed to MIT only.** The original plan defaulted to dual MIT OR Apache-2.0. The delivery scope asks for an open-source repository matching the reference voice2txt style; `LICENSE-MIT`/`LICENSE-APACHE` were replaced by a single MIT `LICENSE` (`Copyright (c) 2026-2027 Voice2Type contributors`). TinyASR remains Apache-2.0 and FLEURS fixtures CC-BY-4.0 in `NOTICE`.
+2. **Fonts are no longer bundled.** The Noto Sans Bengali font and OFL file were removed; `voice2type-ui` discovers and loads system fonts at runtime for Latin, Indic, Arabic, Hebrew, CJK, Thai, Khmer, Lao, Myanmar, Ethiopic and other scripts. Shaping tests cover Bengali/Devanagari conjuncts and Arabic RTL.
+3. **Interface localization added.** The original plan was English-only UI. The current app embeds 249 interface languages (244 keys each), detects the OS language, applies changes immediately without restart, supports RTL row layout and keeps the installer in 60 languages. Machine translations are generated at development time and committed; no runtime network translation.
+4. **Settings gained a fifth tab.** The plan specified four tabs (General, Shortcuts, Languages, Appearance). The Interface tab was added for the interface language, from the delivery scope.
+5. **GNU instead of MSVC toolchain locally.** The verification machine has no MSVC build tools; local builds use `1.95.0-x86_64-pc-windows-gnu` with MSYS2 MinGW-w64. CI installs MSYS2 MinGW-w64 for Windows; MSVC builds remain unverified.
+6. **TinyASR vendored as a workspace-excluded path dependency** at the pinned commit, with a `version` field for cargo-deny. Configuration lives in `config/config.toml`; schema 3 adds `interface_language` and `switch_language_shortcut`, migrating schema 1/2 in memory (on-disk schema 1/2 files are preserved; saves write schema 3).
+7. **Controller remains synchronous and owned by the eframe App**, driven by `Controller::tick` plus IPC/hotkey/tray/overlay events; audio, ASR, download and injection work run on their own threads.
+8. **Single eframe root viewport** serves onboarding and settings, hidden when not needed; the floating microphone is a separate native Win32 layered overlay host. The root UI render is skipped entirely while hidden.
+9. **Platform layer is partial outside Windows.** Linux/macOS modules exist for clipboard, enigo injection, global hotkeys, autostart and fallback window info, with placeholder target/watcher/overlay. There is no Wayland portal/layer-shell host. These are structural porting scaffolds, not supported runtimes.
+10. **Packaging uses NSIS, dpkg-deb/tar and hdiutil/zip**, with no MSI or signing. The Windows installer is per-user (`RequestExecutionLevel user`) and preserves `%APPDATA%\voice2type\Voice2Type\` on uninstall.
+11. **Performance work.** The eframe host switched from an unconditional 50 ms repaint to event-driven animation and idle intervals (`ACTIVE_TICK = 50 ms`, `VISIBLE_TICK = 200 ms`, `IDLE_TICK = 500 ms`), skipped UI layout while `root_visible == false`, and the Windows overlay switched from 30 fps to 20 fps animation, reused its scratch buffer, blocked while hidden and polls at 40 ms only while visible or animated.
+12. **Branding.** Leftover bundled fonts and old dual-licence files were removed; remaining product naming is Voice2Type with legacy profile directory compatibility. The original Calliope lyre mark replaced the previous generic icon geometry everywhere, including the exe resource and installer.
 
 ## 5. M0 results (Windows x86-64 only)
 
-All numbers come from the checked-in JSON files under `docs/reports/`. They were produced by the `voice2type-poc` and `voice2type-platform-probe` binaries on this machine. They are single-run measurements, not p50/p95 statistics.
+All numbers come from `docs/reports/` and were produced by `voice2type-poc` and `voice2type-platform-probe` on this machine before the optimisation pass. They are single-run measurements, not p50/p95 statistics.
 
-### 5.1 Transcribe WAV (`docs/reports/m0-asr-report.json`)
-
-Pinned uncompressed SHA-256 values recorded in the catalog and reports:
-
-| Artifact | Uncompressed SHA-256 | Bytes |
-| --- | --- | ---: |
-| Bengali pack (`bn.tzf.gz`) | `4ffebaba81f6b29ea4a17e36c7027469b582ef53bd813c640176db3418bb8d04` | 40,115,488 |
-| English pack (`en-ru-uk.tzf.gz`) | `78ab8bfdf294829dcc804ec9403283bb9ce4e69483ea59812c49ea5934b7ee69` | 38,257,705 |
-| Shared VAD (`silero_vad.onnx.gz`) | `f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31` | 2,204,103 |
-
-These three uncompressed hashes are pinned in `crates/voice2type-core/src/catalog.rs`. The other 36 catalog packs have compressed hashes only (`uncompressed_sha256: None`) and are installed after compressed verification and a model-load check; their uncompressed hash is recorded from the decompressed file at install time.
+### 5.1 Transcribe WAV
 
 | Run | Audio s | Load ms | Transcribe ms | RTF | Exact match | Whitespace-normalised match |
 | --- | ---: | ---: | ---: | ---: | --- | --- |
@@ -97,182 +78,68 @@ These three uncompressed hashes are pinned in `crates/voice2type-core/src/catalo
 | `en_short` | 6.54 | 391.1 | 478.5 | 0.0732 | true | true |
 | `en_second` | 7.92 | 388.0 | 672.5 | 0.0849 | false | false |
 
-Observed text differences:
+**Open acceptance gap:** the Bengali short fixture differs from the FLEURS reference in surface form (spelled-out `???` instead of `100`, a nukta variant, case endings and punctuation). English `en_short` matches exactly; `en_second` writes `UN` instead of `U.N.`. Session-pair results show no cross-phrase bleed (`no_cross_phrase_bleed: true`) with bigram similarities 0.857/0.938 (Bengali) and 1.0/1.0 (English). Bengali finalization latency (1.7 s and 3.8 s) remains above the 450 ms target and needs investigation on reference hardware; see [benchmarks/2027-01-01-windows-x86_64.md](docs/benchmarks/2027-01-01-windows-x86_64.md).
 
-- `bn_short`: expected `বাঁধের উপর 100 ফুট চওড়া একটি জায়গা থেকে জল ছিটকে বেরোচ্ছে।`; output `বাঁধের উপর একশ ফুট চওড়া একটি জায়গা থেকে জল ছিটকে বেরোচ্ছে।`. The output spells out `একশ` instead of the digits `100`, uses a different nukta form in `জায়গা`/`জায়গা`, and ends with a different danda sequence.
-- `bn_second`: expected `... কাতালানে নির্দেশ করে কারণ এটি আইন এর মাধ্যমে প্রথম দাপ্তরিক ভাষা হিসাবে প্রতিষ্ঠিত হয়।`; output `... কাতালানের নির্দেশ করে কারণ এটি আইনের মাধ্যমে প্রথম দাপ্তরিক ভাষা হিসেবে প্রতিষ্ঠিত হয়।`. Differences are case endings, spacing around `আইনের`, `হিসেবে`/`হিসাবে`, and final punctuation.
-- `en_short`: exact match, including the trailing period.
-- `en_second`: expected `The U.N. also hopes ...`; output `The UN also hopes ...`. Only the abbreviation punctuation differs.
+### 5.2 Platform probes
 
-**Acceptance gap:** PLAN M0 item 1 asks for a match to the expected Unicode text for the short fixture and correct Bengali conjuncts byte-for-byte. The English short fixture matches exactly. The Bengali short fixture does not exact-match or whitespace-normalise to the FLEURS reference (spelled-out numerals and nukta/punctuation differences), and the saved report does not contain a character-similarity field for transcribe runs. The session-pair report records character-bigram similarity of 0.857 and 0.938 for the two Bengali phrases with no cross-phrase bleed. This is recorded as an open acceptance item, not as a pass. No human review of conjunct correctness beyond the recorded strings was performed in this session.
+- Overlay probe: DPI scale 1.5; layered, no-activate, tool-window, topmost, ownerless host; mic and bubble pixels rendered correctly; 0 render errors; foreground never changed across show, menu, submenu, bubble click and drag; drag moved 80 px; overlay torn down cleanly.
+- Hotkey probe: Talk and Pause registered; duplicate chord rejected with conflict; press and release received.
+- Clipboard probe: Bengali clipboard paste, English direct Unicode and English clipboard paste all inserted exact text into the probe's Win32 Edit target; complete snapshot including custom format restored.
 
-### 5.2 Per-phrase sessions (`docs/reports/m0-sessions-report.json`)
+## 6. Performance and size (Windows 11 x86-64)
 
-Configuration: 2000 ms gap, 300 ms pre-roll (16 frames), 900 ms boundary; two fresh sessions per language.
+Measured on the release build with the temporary PowerShell harness described in [docs/TESTING.md](docs/TESTING.md); raw details and limitations are in [docs/benchmarks/2027-01-01-windows-x86_64.md](docs/benchmarks/2027-01-01-windows-x86_64.md).
 
-| Pair | Phrase | Session create ms | Finalize ms | Audio ms | Similarity to reference | Similarity to other phrase |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `bn_pair` | 0 | 0.922 | 1723.0 | 6940 | 0.8571 | 0.0597 |
-| `bn_pair` | 1 | 1.6364 | 3843.0 | 13880 | 0.9379 | 0.1045 |
-| `en_pair` | 0 | 1.6181 | 385.0 | 5500 | 1.0000 | 0.3087 |
-| `en_pair` | 1 | 2.1937 | 456.9 | 7900 | 1.0000 | 0.3087 |
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| Startup to first window | ~131.5 ms | median 91 ms (range 43-124 ms over 5 runs) |
+| Hidden resident idle, one core | 24.3% | 0.31% |
+| Settings window open and idle, one core | ~25% | 5.65% |
+| Hidden overlay idle, one core | covered by idle loop | 0.21% |
+| Continuous listening silence, one core | not measured as baseline | 3.40% |
+| One-off listening with silence, one core | 186.8% | 30.55% |
+| Hidden idle working set / private | ~85.7 MB / 40.8 MB | 87.6 MB / 44.3 MB |
+| One-off listening working set / private | 172.3 MB / 118.4 MB | 144.0 MB / 97.6 MB |
+| Release executable | 14,209,024 bytes | about 18.8 MB (grew with embedded 249-language catalogs and assets) |
+| Windows installer | none | about 8 MB, under 20 MB target |
+| Debug executable (the reported "228 MB") | 228,865,927 bytes | not targeted; debug symbols preserved |
 
-- `no_cross_phrase_bleed: true` for both `bn_pair` and `en_pair`.
-- Total pair time: 22,100.1 ms Bengali, 13,342.7 ms English.
-- Observed performance note: Bengali finalization took 1.7 s and 3.8 s on this machine, above the 450 ms stop-to-finalization target in PLAN section 10.1. That target is a milestone-10 gate, not an M0 gate, but the gap is real and must be measured and remediated before M2 acceptance.
+Residual: one-off silence CPU improved roughly 6x but remains 30.55% of one core; model loaded continuous silence is 3.4% (above the 1% target); hidden idle memory is slightly higher than the earlier baseline. Single 15-second samples on one machine are not the full 60-second p50/p95 protocol.
 
-### 5.3 Global shortcut (`docs/reports/m0-platform-hotkey.json`)
+## 7. Localization, brand and installer verification
 
-- Registered default Talk (`Ctrl+Alt+Space`) and Pause (`Ctrl+Alt+P`); both registrations succeeded.
-- A second registration attempt was rejected with `shortcut conflict: Ctrl+Alt+Space is already assigned to Talk`.
-- Press and release events were both received. `ok: true`.
+- `python tools\i18n\i18n.py validate` -> `ok: 244 UI keys across 249 languages`. The extractor scans `t("...")`, `tf("...")`, `show_message` and failure literals plus `locales/dynamic-keys.txt` and `locales/installer-keys.txt`. Named placeholders are protected with numbered tokens during machine translation and validated afterwards.
+- `python tools\i18n\gen_nsis_langs.py` wrote 60 NSIS languages to `packaging/windows/lang/`; NSIS 3.11 compiled the installer with 0 warnings.
+- Installer artifact: `dist/windows/Voice2Type-Setup-0.1.0.exe`, 7.83 MB (8,212,711 bytes at the final verification run; release executable 18,866,688 bytes). Silent install exit 0; installed files, Start Menu shortcuts and per-user uninstall registry values verified; existing profile config hash unchanged. Installed `--version` = `Voice2Type 0.1.0`, `--diagnose` exit 0, app ran (~89.5 MB working set) and `--quit` exited cleanly. Silent uninstall exit 0; install directory, shortcuts and registry keys removed; profile config hash and three installed model files unchanged.
+- Logo and icons regenerated from `tools/brand/generate_logo.py`; brand rules documented in [docs/BRAND_GUIDE.md](docs/BRAND_GUIDE.md).
 
-### 5.4 Bengali insertion (`docs/reports/m0-platform-clipboard.json`)
+## 8. Gates and smoke tests (2027-01-01)
 
-The target was the probe's own separate Win32 window (`V2TSpyTargetWindow`, an Edit control), not a third-party editor, browser or terminal.
+| Gate | Result |
+| --- | --- |
+| `cargo fmt --all -- --check` | exit 0 |
+| `cargo xtask lint-comments` | exit 0 (all workspace Rust files checked) |
+| `cargo clippy --workspace --all-targets -- -D warnings` | exit 0 |
+| `cargo test --workspace` | exit 0; 152 tests (16 app, 27 asr, 97 core, 2 platform, 6 ui, 4 xtask), 0 failed |
+| `cargo deny check` | exit 0; advisories, bans, licences and sources ok (duplicate-version warnings only) |
+| `python tools/i18n/i18n.py validate` | exit 0; 244 keys across 249 languages |
 
-| Run | Mode | Method | Inserted | Exact text match | Clipboard snapshot complete | Clipboard restored | Custom format restored |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `bn_auto` | auto | ClipboardPaste | yes | yes (60/60 chars) | yes | yes | yes |
-| `en_auto` | auto | DirectUnicode | yes | yes (80/80 chars) | yes | yes | yes |
-| `en_clipboard` | clipboard | ClipboardPaste | yes | yes (80/80 chars) | yes | yes | yes |
+CLI, IPC, overlay, tray, microphone-stream and installer smoke checks were exercised on the release and debug builds as recorded in [docs/TESTING.md](docs/TESTING.md). Recoverable Windows capture notifications (`Xrun`, `RealtimeDenied`, `DeviceChanged`) are ignored so drivers such as Intel Smart Sound Technology no longer trigger a false `Microphone disconnected`; real failures close the capture stream.
 
-The probe prefilled the target, verified focused-window state before inserting, and rechecked the clipboard after restore. `ok: true`.
+## 9. Remaining work and known limitations
 
-### 5.5 Floating microphone focus probe (`docs/reports/m0-platform-overlay.json`)
-
-This probe uses the dedicated Win32 overlay host (`Voice2TypeOverlayHost` + `Voice2TypeOverlayGL`), not an eframe viewport.
-
-- Created layered, no-activate (`WS_EX_NOACTIVATE`), tool-window (`WS_EX_TOOLWINDOW`), topmost, ownerless host: all style checks true.
-- Mic pixel and bubble pixel rendered with expected colours; `render_errors: 0`; bubble passed clicks through to the target.
-- Focus spy: foreground never changed across show, menu open/close, language selection, bubble click and drag; `foreground_never_changed: true`; `focus_preserved_final: true`.
-- Right-click menu and language submenu worked; `language_selected: true`; events were `MenuToggled(true)`, `SelectLanguage("en")`, `MenuToggled(false)`, `DragCommitted`, `LeftClick`.
-- Drag moved the window by 80 px; `drag_committed: true`; DPI scale 1.5.
-- Overlay disappeared after shutdown. `ok: true`.
-
-### 5.6 No console window (M0 item 4)
-
-- Debug builds keep the console subsystem so CLI output works in a terminal.
-- Release builds use `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]`. The release binary built on 2027-01-01 has PE subsystem `2` (Windows GUI), not `3` (Console), and GUI launch creates no console window. CLI output still works when stdout is redirected or captured; see section 8.3.
-
-## 6. M1 Windows core alpha: implementation and verification
-
-Implemented in the Windows tree:
-
-- Controller one-off state machine with energy gate, cpal capture, rubato resampling to 16 kHz, streaming TinyASR session, final-only insertion, pending/last transcript, clipboard/direct insertion modes and guarded restore; unit tests cover the state machine, text assembly, gate, config migration and insertion rules.
-- Model catalog for 38 packs plus shared VAD, compressed and uncompressed checksum verification, download queue worker with `.part.json` metadata, Range resume, cancel, remove, clear partials, manual import, single-flight queueing and per-row status.
-- Tray icon with state variants, menu for continuous/pause/dictation/language/visibility/copy/insert/settings/quit.
-- Global shortcuts for all five actions with recording, disabling, reset, candidate validation (including reserved Win-key and F12 rejection) and conflict reporting that keeps the previous registration.
-- Floating mic host with 32/40/52 sizes, drag position memory, click behaviour, right-click language submenu, hide option, live bubble, and tray fallback when the host fails.
-- Single-instance lock and IPC command channel, CLI forwarding, `--settings`, `--quit`, `--action`, `--trigger`, `--diagnose`, `--autostart-status`, `--version`, `--help`.
-- Config schema 2 with atomic saves and invalid-config preservation, autostart management, parent-console attach for release CLI output.
-
-Verified in this session: unit tests, CLI and IPC smoke tests on the debug binary, first-run onboarding completion via the UI, settings window open/close/quit lifecycle, resident autostart launch, clean exit with log line `Voice2Type stopped` and lock release (section 8).
-
-Not verified / not complete for M1 acceptance:
-
-- End-to-end audio-to-insertion flow in a native editor, browser and Windows Terminal.
-- Focus spy for the actual app floating mic across click, drag, right-click, menu and bubble.
-- Tray state visual/wireframe match to mic state and hidden-mic mode.
-- Live Languages-tab download against Hugging Face (search, multi-select queue, visible progress, cancel/resume across restart, corrupt checksum rejection, removal). Download code is unit-tested with synthetic responses only; no network download was run in this session.
-- 30-minute offline/no-network operation check after model install.
-- Shortcut modifier-held test and per-shortcut registration against real conflicting applications.
-- One-off latency and memory record on the reference device (PLAN 10.1 and 10.3); no benchmark binary (`tools/bench`) exists yet.
-- A packaged release installer/MSI/ZIP, launch on a clean machine, and signing. The unpackaged release binary itself was built and smoke-tested (section 8.3).
-
-## 7. M2 continuous listening, settings and lifecycle: implementation and verification
-
-Implemented in the Windows tree:
-
-- Continuous mode state machine (`Off`, `Arming`, `Active`, `Paused(user)`, `Paused(auto)`, `Error`), per-phrase sessions with pre-roll, energy gate and phrase separator, target capture at phrase onset with focus recheck before insertion, automatic pause for lock/suspend/password field via the Win32 watcher and UIA probe.
-- Four-tab settings window (General, Shortcuts, Languages, Appearance), three-step onboarding (Language, Shortcut and microphone, Startup), immediate saves, live system light/dark palette, bundled Noto Sans Bengali font.
-- All five shortcut actions configurable, disableable and resettable; default Talk/Pause bindings; conflict UI; reserved chord rejection.
-- Full tray menu, hidden-mic mode with live indicator invariant, idle model unload, audio device hot-plug fallback, startup resume scheduling, `--action` forwarding, bounded log rotation with no audio/transcript logging in the controller paths.
-
-Verified: workspace unit tests (state machine coverage in `voice2type-core`, UI compilation, CLI parsing), IPC smoke tests, config file presence and `--diagnose` output on this machine.
-
-Not verified / not complete for M2 acceptance:
-
-- Scripted execution of all PLAN section 8 edge cases, including user-pause survival across lock/sleep, focus-change pending behaviour, no-indicator continuous refusal and device-loss paths.
-- Timing measurements for pause/stop (150 ms), auto-pause (300 ms) and phrase finalization targets.
-- 30-minute idle and silent continuous network audits showing zero connections.
-- Continuous CPU, memory, wakeup and battery measurements on the reference device; no `docs/benchmarks` full record yet.
-- A visually inspected golden-image or screenshot review of the four settings tabs and onboarding steps; only functional window presence and title were checked in this session.
-
-## 8. Gates, builds and smoke tests (2027-01-01)
-
-### 8.1 Gates
-
-Run from `E:\Voice2Type` with `cargo` from `%USERPROFILE%\.cargo\bin` and `CARGO_BUILD_JOBS=2`:
-
-| Gate | Command | Result |
-| --- | --- | --- |
-| Formatting | `cargo fmt --all -- --check` | exit 0 |
-| Comment lint | `cargo xtask lint-comments` | exit 0, `comment lint passed: 50 Rust files checked` |
-| Lints | `cargo clippy --workspace --all-targets -- -D warnings` | exit 0; the only warning is the vendored `tinyasr` dead-code warning for field `code0`, which is a dependency and does not fail the workspace lint |
-| Tests | `cargo test --workspace` | exit 0; 16 `voice2type` bin tests, 27 `voice2type-asr`, 90 `voice2type-core`, 2 `voice2type-platform`, 4 `xtask`; 0 tests in `voice2type-ui`, `poc` and `platform_probe`; 0 failed |
-| Dependencies | `cargo deny check` with `cargo-deny 0.22.3` | exit 0; `advisories ok, bans ok, licenses ok, sources ok`; duplicate-version messages are warnings (36 crates with more than one version) |
-
-`scripts/check-gates.ps1` runs all five steps in order and exits 0 when `cargo-deny` is on `PATH`. Without `cargo-deny` on `PATH` the script fails with an explicit install message rather than skipping the check. The five gates were rerun after adding the open-source documentation and templates on 2027-01-01 (138 tests passed), and again after the microphone stream fix in section 8.4: formatting and comment lint passed on 50 Rust files, clippy exited 0, 139 tests passed (16 + 27 + 90 + 2 + 4), and `cargo deny check` reported `advisories ok, bans ok, licenses ok, sources ok`.
-
-### 8.2 CLI and IPC smoke tests (debug binary)
-
-- `voice2type --version` printed `Voice2Type 0.1.0`.
-- `voice2type --help` exited 0; `voice2type --bogus` printed usage and exited 2.
-- `voice2type --autostart-status` printed `Autostart is disabled` on this machine.
-- `voice2type --diagnose` printed platform, config, data and log paths, onboarding state, active language, mic settings, insertion mode, installed pack count, shared VAD state, instance lock state and autostart entry, ending with `A diagnostic report contains no audio and no transcripts.`
-- Launching `voice2type --settings` started the app; a second `--settings` exited 0; `voice2type` with no arguments while running exited 0; `voice2type --autostart` while running exited 0; `voice2type --action talk` exited 0; `voice2type --quit` exited 0 and the app exited with code 0 after logging `Voice2Type stopped`; a second `--quit` with no instance exited 0.
-- `voice2type --autostart` with no running instance started a resident process that stayed hidden after completed onboarding and exited cleanly on `--quit` with code 0. `--settings` surfaced the settings window; Win32 window enumeration showed `Voice2Type Settings` (class `Window Class`) while the tray and overlay hosts were also present. (`Get-Process` `MainWindowTitle` reports the overlay host title `Voice2Type` because that is the first visible titled window in the process; the settings window itself is titled correctly.)
-- First-run setup was completed during earlier GUI smoke testing on this machine; the test profile under `%APPDATA%\voice2type\Voice2Type\` has `onboarding_complete = true` and `active_language = "bn"`. That profile is user data and is not part of the repository.
-- Observed issue: the runtime log showed repeated `Microphone stream error: A buffer underrun or overrun occurred.` entries during debug-build sessions where autostart startup resume was enabled (`resume_continuous = true`), and again in the release-binary smoke test right after a forwarded `--action talk` one-off start followed by quit. The stream stayed usable and shutdown was clean. The cause was identified and fixed in section 8.4.
-
-### 8.3 Release build
-
-`cargo build --release -p voice2type-app --bin voice2type` completed with exit 0 in 13m 24s on 2027-01-01 (the only warning was the same vendored `tinyasr` `code0` dead-code warning). Output: `target\release\voice2type.exe`; after the microphone fix in section 8.4 it was rebuilt incrementally with exit 0 in 2m 32s and is 14,209,024 bytes.
-
-Verified on the release binary:
-
-- PE header: optional-header magic `0x20B` (PE32+), subsystem `2` (Windows GUI). M0 item 4's Windows release no-console requirement is met at the binary level.
-- CLI commands via `Start-Process -Wait` with redirected stdout/stderr:
-  - `--version`: exit 0, output `Voice2Type 0.1.0`.
-  - `--help`: exit 0, usage text present and includes `--autostart-status`.
-  - `--bogus`: exit 2, stderr `unknown argument "--bogus"` followed by usage text.
-  - `--autostart-status`: exit 0, `Autostart is disabled`.
-  - `--diagnose`: exit 0, `Voice2Type 0.1.0`, `Onboarding complete: yes`, `Instance lock: not held`, and the no-audio/no-transcripts footer.
-- GUI smoke test with the release binary: launched with `--settings`; the process stayed running; Win32 window enumeration showed the visible settings window (`class=[Window Class] title=[Voice2Type Settings]`) and the overlay host (`class=[Voice2TypeOverlayHost] title=[Voice2Type]`). Forwarded `--settings` exited 0, forwarded `--action talk` exited 0, `--quit` exited 0, the app exited with code 0 and logged `Voice2Type stopped`, and no `voice2type` process remained.
-- Note on PowerShell: this build is a GUI-subsystem binary, so directly assigning `& voice2type.exe --version` to a variable in PowerShell does not wait for it and captures nothing; use `Start-Process -Wait` with redirection, or run from a console or via `cmd /c`, for scripted CLI checks. The debug build is a console-subsystem binary and does not have this quirk.
-- The runtime log again recorded `Microphone stream error: A buffer underrun or overrun occurred.` several times right after a forwarded `--action talk` one-off start and quit. This was root-caused and fixed in section 8.4.
-
-### 8.4 Microphone disconnect root cause and fix (2027-01-01)
-
-Symptoms: the release app showed `Microphone disconnected` after starting one-off or continuous dictation on this machine, and the runtime log recorded `Microphone stream error: A buffer underrun or overrun occurred.` Windows Voice Typing also failed until Windows Settings -> Privacy & security -> Speech -> Online speech recognition was enabled (that system setting was changed separately from the repository).
-
-System checks found no fault in the Windows audio stack: `Audiosrv` and `AudioEndpointBuilder` were running; the default capture endpoint was `Microphone Array (Intel(R) Smart Sound Technology (Intel(R) SST))` with state ACTIVE and no device problem code; microphone privacy consent was Allow; the capture endpoint was not muted and was at volume 0.43; MME `waveIn` captured continuously for 12 seconds without stalls.
-
-Direct WASAPI shared-mode capture of the default endpoint showed that the first packet after `IAudioClient::Start` carried `AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY` (`flags=0x1`) with a nonzero device position (`devPos=584640`), while subsequent packets had `flags=0x0`. `cpal 0.18.2` skips that flag only when `device_position == 0`, so it reported the first packet as `ErrorKind::Xrun`, whose message is `A buffer underrun or overrun occurred.`. `voice2type` treated every error callback as fatal, cancelled the dictation and displayed `Microphone disconnected`; in continuous mode it also left the stream open. This was reproduced on the release binary by starting one-off dictation with `--trigger` against a focused WinForms text field and observing the same log line immediately.
-
-Fix implemented:
-
-- `crates/voice2type-app/src/audio.rs`: the stream error callback ignores recoverable notifications (`ErrorKind::Xrun`, `ErrorKind::RealtimeDenied`, `ErrorKind::DeviceChanged`) instead of turning them into `StreamError`; real failures still emit `StreamError`. Added unit test `recoverable_stream_errors_do_not_disconnect`.
-- `crates/voice2type-app/src/controller.rs`: when continuous mode receives a real stream failure, it now closes the capture stream before showing `Microphone disconnected`, releasing the microphone.
-
-Verification after rebuilding debug and release binaries: launched the release app, focused a WinForms text field, sent `--trigger`, and waited 19 seconds; the app stayed running and the log had no new microphone error (only `Floating microphone host started`). With the same stream active, `Win+H` opened Windows Voice Typing with `Listening...` and no microphone error. `--quit` logged `Voice2Type stopped`, no `voice2type` process remained, and the temporary test window and screenshots were removed. Not covered: speaking a phrase and verifying insertion in this same step, and automated integration testing of real stream start/restart and device loss.
-
-## 9. Remaining work before release
-
-1. Resolve the Bengali short-fixture match gap (numeric/punctuation surface form) and decide whether the FLEURS reference or the product gate needs a documented normalisation rule; record the decision in PLAN.md.
-2. Complete the M1 and M2 acceptance matrices on Windows with scripted tests: real target apps, focus spy, tray/mic state checks, live model downloads including cancel/resume/corrupt checksum, edge cases, timing and offline/no-network audits.
-3. Measure and remediate performance targets from PLAN section 10, including Bengali finalization latency, memory, CPU, wakeups and battery; add `tools/bench` or `--diagnose --bench` and complete `docs/benchmarks` records with p50/p95.
-4. Add Windows integration coverage for microphone stream start, recoverable `Xrun` handling and real device-loss closure; only unit-level classification and manual smoke testing exist now.
-5. Implement M3 (macOS and Linux X11) and M4 (Linux Wayland capability tiers); only Windows exists in this tree. Add `src/macos`, `src/linux` and shared traits or document any change to the platform abstraction.
-6. Complete M5: Windows MSI and portable ZIP with signing, macOS universal DMG, Linux deb/rpm/tar packages, SBOM/licence report, privacy audit, user documentation (install, permissions, privacy, continuous listening rules, shortcut reference, Wayland tiers, recovery, troubleshooting), upgrade/uninstall and crash/restart tests.
-7. Review cargo-deny duplicate versions and licence allowlist, replace the removed workspace repository placeholder when a real URL exists, and run the GitHub Actions workflow once a repository remote exists.
-8. Validate or replace the GNU release target for signing and packaging; test the release binary's CLI output and absence of a console window on a clean machine.
-9. Add integration test harnesses under `tests/integration` and packaging scaffolding under `packaging/` as described in PLAN section 5.12 once the corresponding platform and M5 work starts.
-10. Publish the repository: initialize git, add the real `repository`/`homepage` metadata in `Cargo.toml` and package metadata when the hosting URL is chosen, configure GitHub private vulnerability reporting, enable the issue forms, confirm the GitHub Actions workflow passes remotely, and add a maintainer contact channel to `SECURITY.md`/`CODE_OF_CONDUCT.md` if the repository profile does not provide one. No git repository, commit, tag, push or publication has been created in this session.
+1. Resolve the Bengali short-fixture surface-form gap or document an explicit normalisation rule; investigate Bengali finalization latency on reference hardware.
+2. Complete the M1/M2 acceptance matrices with scripted real-app tests: live dictation into editors/browsers/terminals, focus spy and screenshot review of the current overlay/onboarding/settings, tray state variants, live Hugging Face downloads with cancel/resume/corruption, and device/lock/suspend edge cases.
+3. Add a committed benchmark harness (`tools/bench` or `--diagnose --bench`) and collect 60-second p50/p95 CPU, memory, wakeup, latency and battery measurements plus 30-minute network audits. Current numbers are single-machine 15-second samples.
+4. Residual CPU: one-off silence is 30.55% of one core and loaded continuous silence 3.4%; continue ASR/audio-thread optimisation if targeting the 1% loaded-idle budget.
+5. Finish native macOS and Linux backends: overlay, accessibility target/password checks, system watcher, monitor/work-area enumeration, held-modifier inspection, Wayland portals/layer shell and runtime verification. Current scaffolds are built/packaged by CI but not runtime-tested.
+6. Windows release hardening: code signing, upgrade-in-place and clean-machine uninstall tests, optional MSI/portable ZIP, SBOM/licence report, and review of duplicate dependency versions. No GitHub Release is published yet.
+7. Native-speaker review of machine translations, especially long settings hints, errors and low-resource languages, remains welcome through [docs/LOCALIZATION.md](docs/LOCALIZATION.md).
+8. Publish the repository, verify GitHub Actions on Windows/Linux/macOS, enable private vulnerability reporting and confirm issue forms on GitHub.
 
 ## 10. Privacy note
 
-- The runtime app performs network requests only for user-started model downloads; no telemetry or automatic update checks exist in the code.
+- The runtime app performs network requests only for user-started model downloads; no telemetry, automatic update checks or runtime translation calls exist.
+- Interface catalogs and fonts are local (embedded at build time and loaded from the OS respectively).
 - The runtime log contains operational messages (startup/shutdown, microphone, model load and download messages, shortcut conflicts) and does not log audio, partial transcripts or final transcripts. Diagnostic output prints configuration and pack metadata only.
 - Test profile config, logs and downloaded models under `%APPDATA%\voice2type\Voice2Type\` are local runtime data and must not be committed.

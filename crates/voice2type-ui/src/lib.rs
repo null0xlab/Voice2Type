@@ -14,8 +14,8 @@ pub use overlay::{
 };
 pub use settings::{SettingsAction, SettingsTab, SettingsUi, settings_ui};
 pub use theme::{
-    DARK, LIGHT, MicState, Palette, apply_palette, heading, init_context, install_fonts, muted,
-    section_title, with_alpha,
+    DARK, LIGHT, MicState, Palette, apply_palette, heading, init_context, install_fonts,
+    install_fonts_for, muted, section_title, with_alpha,
 };
 pub use view::{
     DownloadRowStatus, LanguageRowSnapshot, MicDeviceOption, OnboardingSnapshot, SettingsSnapshot,

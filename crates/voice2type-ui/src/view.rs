@@ -1,4 +1,5 @@
 use voice2type_core::config::Config;
+use voice2type_core::i18n::{t, tf};
 use voice2type_core::shortcut::{Platform, ShortcutBinding, ShortcutError};
 
 use crate::overlay::LanguageOption;
@@ -118,15 +119,15 @@ impl Default for SettingsSnapshot {
             conflict: None,
             rows: Vec::new(),
             system: SystemStatusSnapshot {
-                microphone: "Unavailable".to_string(),
-                accessibility: "Unknown".to_string(),
-                model: "No language installed".to_string(),
-                password_pause: "Available".to_string(),
+                microphone: t("Unavailable").to_string(),
+                accessibility: t("Unknown").to_string(),
+                model: t("No language installed").to_string(),
+                password_pause: t("Available").to_string(),
                 theme_dark: false,
-                theme_label: "Light".to_string(),
+                theme_label: t("Light").to_string(),
                 autostart_available: true,
                 autostart_note: None,
-                continuous_label: "Off".to_string(),
+                continuous_label: t("Off").to_string(),
                 continuous_on: false,
                 tray_available: true,
                 overlay_available: true,
@@ -147,7 +148,7 @@ impl SettingsSnapshot {
             .iter()
             .find(|row| row.action_kind == action)
             .map(|row| row.rendered.clone())
-            .unwrap_or_else(|| "Disabled - Record".to_string())
+            .unwrap_or_else(|| t("Disabled - Record").to_string())
     }
 }
 
@@ -181,7 +182,10 @@ pub fn conflict_from_error(
             let display = Shortcut::parse(value)
                 .map(|parsed| parsed.display(platform))
                 .unwrap_or_else(|| value.clone());
-            format!("{display} is already used by another app or reserved by the system")
+            tf(
+                "{chord} is already used by another app or reserved by the system",
+                &[("chord", &display)],
+            )
         }
         other => other.message(),
     };

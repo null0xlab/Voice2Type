@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 use voice2type_core::catalog;
 use voice2type_core::config::{Config, MicPosition, MicSize};
+use voice2type_core::i18n::{self, t, tf};
 use voice2type_core::ipc::IpcCommand;
 use voice2type_core::position::{self, WorkArea};
 use voice2type_core::shortcut::{
@@ -28,9 +29,9 @@ use crate::download_worker::DownloadCommand;
 use crate::paths::AppPaths;
 use crate::tray::{self, TrayCommand, TrayState};
 
-const TICK_INTERVAL: Duration = Duration::from_millis(50);
-const ONBOARDING_TITLE: &str = "Voice2Type Setup";
-const SETTINGS_TITLE: &str = "Voice2Type Settings";
+const ACTIVE_TICK: Duration = Duration::from_millis(50);
+const VISIBLE_TICK: Duration = Duration::from_millis(200);
+const IDLE_TICK: Duration = Duration::from_millis(500);
 const ONBOARDING_SIZE: [f32; 2] = [560.0, 700.0];
 const ONBOARDING_MIN: [f32; 2] = [520.0, 580.0];
 const SETTINGS_SIZE: [f32; 2] = [780.0, 620.0];
@@ -72,6 +73,8 @@ impl UiHost {
         tray::install_event_bridge(&cc.egui_ctx);
         let mut controller =
             Controller::start(&cc.egui_ctx, paths, config, platform, autostart_launch)?;
+        i18n::set_ui_language(&controller.config().interface_language);
+        voice2type_ui::install_fonts_for(&cc.egui_ctx, &controller.config().active_language);
         if let Some(warning) = startup_warning {
             crate::logging::warn(warning.clone());
             controller.show_message(warning, true);
@@ -100,6 +103,7 @@ impl UiHost {
             shutdown_done: false,
         };
         host.setup_autostart();
+        voice2type_platform::install_wake_context(&cc.egui_ctx);
         host.setup_hotkeys();
         host.setup_overlay(&cc.egui_ctx, overlay_tx);
         host.setup_tray();
@@ -114,13 +118,19 @@ impl UiHost {
             Ok(exe) => match Autostart::new(&exe) {
                 Ok(handle) => self.autostart = Some(handle),
                 Err(error) => {
-                    let note = format!("Autostart is unavailable: {error}");
+                    let note = tf(
+                        "Autostart is unavailable: {error}",
+                        &[("error", &error.to_string())],
+                    );
                     crate::logging::warn(note.clone());
                     self.autostart_note = Some(note);
                 }
             },
             Err(error) => {
-                let note = format!("Autostart is unavailable: {error}");
+                let note = tf(
+                    "Autostart is unavailable: {error}",
+                    &[("error", &error.to_string())],
+                );
                 crate::logging::warn(note.clone());
                 self.autostart_note = Some(note);
             }
@@ -202,11 +212,14 @@ impl UiHost {
             let reason = self
                 .hotkey_error
                 .clone()
-                .unwrap_or_else(|| "the global shortcut manager could not start".to_string());
+                .unwrap_or_else(|| t("the global shortcut manager could not start").to_string());
             return Err(ShortcutConflict {
                 action,
                 chord: shortcut.display(platform),
-                message: format!("Global shortcuts are unavailable: {reason}"),
+                message: tf(
+                    "Global shortcuts are unavailable: {reason}",
+                    &[("reason", &reason)],
+                ),
                 retryable: false,
             });
         };
@@ -281,14 +294,14 @@ impl UiHost {
         if let Err(error) = result {
             crate::logging::error(format!("Could not save configuration: {error}"));
             self.controller
-                .show_message("Could not save settings", true);
+                .show_message(t("Could not save settings"), true);
         }
     }
 
     fn apply_autostart(&mut self, enabled: bool) -> bool {
         let Some(handle) = self.autostart.as_ref() else {
             if self.autostart_note.is_none() {
-                self.autostart_note = Some("Autostart is unavailable".to_string());
+                self.autostart_note = Some(t("Autostart is unavailable").to_string());
             }
             return false;
         };
@@ -303,11 +316,14 @@ impl UiHost {
                 true
             }
             Err(error) => {
-                let note = format!("Autostart could not be updated: {error}");
+                let note = tf(
+                    "Autostart could not be updated: {error}",
+                    &[("error", &error.to_string())],
+                );
                 crate::logging::error(note.clone());
                 self.autostart_note = Some(note);
                 self.controller
-                    .show_message("Autostart could not be updated", true);
+                    .show_message(t("Autostart could not be updated"), true);
                 false
             }
         }
@@ -430,8 +446,8 @@ impl UiHost {
 
     fn import_pack(&mut self) {
         let Some(path) = rfd::FileDialog::new()
-            .set_title("Import a TinyASR language pack")
-            .add_filter("TinyASR language pack", &["tzf", "gz"])
+            .set_title(t("Import a TinyASR language pack"))
+            .add_filter(t("TinyASR language pack"), &["tzf", "gz"])
             .pick_file()
         else {
             return;
@@ -439,7 +455,26 @@ impl UiHost {
         self.controller.import_model(path);
     }
 
-    fn handle_settings_action(&mut self, action: SettingsAction) {
+    fn set_interface_language(&mut self, ctx: &egui::Context, code: &str) {
+        if i18n::language_by_code(code).is_none()
+            || code == self.controller.config().interface_language
+        {
+            return;
+        }
+        i18n::set_ui_language(code);
+        self.apply_config_change(|config| config.interface_language = code.to_string());
+        let speech = self.controller.config().active_language.clone();
+        voice2type_ui::install_fonts_for(ctx, &speech);
+        let title = if self.onboarding_mode {
+            t("Voice2Type Setup")
+        } else {
+            t("Voice2Type Settings")
+        };
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.to_string()));
+        ctx.request_repaint();
+    }
+
+    fn handle_settings_action(&mut self, ctx: &egui::Context, action: SettingsAction) {
         match action {
             SettingsAction::SetAutostart(enabled) => {
                 if self.apply_autostart(enabled) {
@@ -518,6 +553,9 @@ impl UiHost {
             }
             SettingsAction::ResetMicPosition => {
                 self.apply_config_change(|config| config.mic_position = None);
+            }
+            SettingsAction::SetInterfaceLanguage(code) => {
+                self.set_interface_language(ctx, &code);
             }
         }
     }
@@ -608,6 +646,9 @@ impl UiHost {
             OnboardingAction::SetResumeContinuous(enabled) => {
                 self.apply_config_change(|config| config.resume_continuous = enabled);
             }
+            OnboardingAction::SetInterfaceLanguage(code) => {
+                self.set_interface_language(ctx, &code);
+            }
             OnboardingAction::Finish {
                 autostart,
                 resume_continuous,
@@ -639,9 +680,9 @@ impl UiHost {
         self.onboarding_mode = onboarding;
         self.root_visible = true;
         let (title, size, min) = if onboarding {
-            (ONBOARDING_TITLE, ONBOARDING_SIZE, ONBOARDING_MIN)
+            (t("Voice2Type Setup"), ONBOARDING_SIZE, ONBOARDING_MIN)
         } else {
-            (SETTINGS_TITLE, SETTINGS_SIZE, SETTINGS_MIN)
+            (t("Voice2Type Settings"), SETTINGS_SIZE, SETTINGS_MIN)
         };
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.to_string()));
         ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(egui::vec2(
@@ -828,7 +869,7 @@ impl UiHost {
         self.overlay_key = None;
         self.controller.set_availability(self.tray.is_some(), false);
         self.controller
-            .show_message("Floating microphone unavailable", true);
+            .show_message(t("Floating microphone unavailable"), true);
     }
 
     fn sync_overlay(&mut self, ctx: &egui::Context) {
@@ -860,7 +901,7 @@ impl UiHost {
     fn mic_device_options(&self) -> Vec<MicDeviceOption> {
         let mut devices = vec![MicDeviceOption {
             id: "default".to_string(),
-            label: "System default".to_string(),
+            label: t("System default").to_string(),
         }];
         for (id, label) in self.controller.mic_devices() {
             if id != "default" {
@@ -889,11 +930,11 @@ impl UiHost {
                 .controller
                 .device_fallback_note()
                 .unwrap_or_else(|| self.controller.mic_device_label().to_string()),
-            accessibility: "Available".to_string(),
+            accessibility: t("Available").to_string(),
             model: model_status(&self.controller),
-            password_pause: "Paused on password fields".to_string(),
+            password_pause: t("Paused on password fields").to_string(),
             theme_dark: dark,
-            theme_label: if dark { "Dark" } else { "Light" }.to_string(),
+            theme_label: if dark { t("Dark") } else { t("Light") }.to_string(),
             autostart_available: self.autostart.is_some(),
             autostart_note: self.autostart_note.clone(),
             continuous_label: self.controller.continuous_label(),
@@ -973,10 +1014,20 @@ impl eframe::App for UiHost {
                 self.hide_root(ctx);
             }
         }
-        ctx.request_repaint_after(TICK_INTERVAL);
+        let interval = if self.controller.needs_fast_tick() {
+            ACTIVE_TICK
+        } else if self.root_visible || self.controller.overlay_visible() {
+            VISIBLE_TICK
+        } else {
+            IDLE_TICK
+        };
+        ctx.request_repaint_after(interval);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        if !self.root_visible {
+            return;
+        }
         if self.onboarding_mode {
             let snapshot = self.onboarding_snapshot();
             let actions = onboarding_ui(ui, &mut self.onboarding, &snapshot);
@@ -987,8 +1038,9 @@ impl eframe::App for UiHost {
         } else {
             let snapshot = self.settings_snapshot(ui.ctx());
             let actions = settings_ui(ui, &mut self.settings, &snapshot);
+            let ctx = ui.ctx().clone();
             for action in actions {
-                self.handle_settings_action(action);
+                self.handle_settings_action(&ctx, action);
             }
         }
     }
@@ -1107,8 +1159,8 @@ fn model_status(controller: &Controller) -> String {
     let ids = controller.installed_ids();
     let active = &controller.config().active_language;
     match catalog::provider_for(active, &ids) {
-        None if ids.is_empty() => "No language installed".to_string(),
-        None => "No model for this language".to_string(),
+        None if ids.is_empty() => t("No language installed").to_string(),
+        None => t("No model for this language").to_string(),
         Some(pack) => {
             let verified = controller
                 .registry()
@@ -1116,9 +1168,12 @@ fn model_status(controller: &Controller) -> String {
                 .is_some_and(|installed| installed.verified);
             let shared_ok = controller.store.shared_verified(controller.registry());
             if verified && shared_ok {
-                format!("Installed - {}", pack.file_name)
+                tf("Installed - {file}", &[("file", pack.file_name)])
             } else {
-                format!("Installed - unverified - {}", pack.file_name)
+                tf(
+                    "Installed - unverified - {file}",
+                    &[("file", pack.file_name)],
+                )
             }
         }
     }
@@ -1174,8 +1229,8 @@ fn language_rows(controller: &Controller) -> Vec<LanguageRowSnapshot> {
             pack_id: installed.id.clone(),
             file_name: format!("{}.tzf", installed.id),
             compressed_size: installed.bytes,
-            coverage_label: format!("Local pack: {}", names.join(", ")),
-            coverage_note: "Imported model file".to_string(),
+            coverage_label: tf("Local pack: {names}", &[("names", &names.join(", "))]),
+            coverage_note: t("Imported model file").to_string(),
             languages: installed.languages.clone(),
             status,
             is_local: true,

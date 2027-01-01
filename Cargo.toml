@@ -13,9 +13,11 @@ exclude = ["vendor/tinyasr"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-license = "MIT OR Apache-2.0"
+license = "MIT"
 rust-version = "1.95"
 authors = ["Voice2Type contributors"]
+repository = "https://github.com/null0xlab/Voice2Type"
+homepage = "https://github.com/null0xlab/Voice2Type"
 
 [workspace.dependencies]
 tinyasr = { path = "vendor/tinyasr", version = "0.1.0" }
@@ -23,7 +25,7 @@ cpal = "=0.18.2"
 rubato = "=5.2.0"
 global-hotkey = "=0.11.0"
 enigo = "=0.6.1"
-clipboard-rs = "=0.3.7"
+clipboard-rs = { version = "=0.3.7", default-features = false }
 wl-clipboard-rs = "=0.9.5"
 x11rb = "=0.14.0"
 ashpd = "=0.14.3"

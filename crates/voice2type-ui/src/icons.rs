@@ -190,8 +190,8 @@ fn rgba(color: egui::Color32) -> [f32; 4] {
 fn glyph_shapes(state: MicState, cx: f32, cy: f32, diameter: f32, time: f32) -> Vec<Shape> {
     let d = diameter;
     let unit = d * 0.01;
-    match state {
-        MicState::Idle | MicState::Listening => vec![
+    let microphone = |cx: f32, cy: f32| -> Vec<Shape> {
+        vec![
             Shape::Capsule {
                 ax: cx,
                 ay: cy - 25.0 * unit,
@@ -221,7 +221,36 @@ fn glyph_shapes(state: MicState, cx: f32, cy: f32, diameter: f32, time: f32) -> 
                 by: cy + 21.5 * unit,
                 w: 5.0 * unit,
             },
-        ],
+        ]
+    };
+    match state {
+        MicState::Idle => {
+            let mut shapes = microphone(cx, cy);
+            shapes.push(Shape::Capsule {
+                ax: cx - 24.0 * unit,
+                ay: cy + 24.0 * unit,
+                bx: cx + 24.0 * unit,
+                by: cy - 24.0 * unit,
+                w: 6.0 * unit,
+            });
+            shapes
+        }
+        MicState::Listening => {
+            let mut shapes = microphone(cx, cy);
+            for radius in [27.0_f32, 35.0_f32] {
+                for (start, end) in [(-0.28 * PI, 0.28 * PI), (0.72 * PI, 1.28 * PI)] {
+                    shapes.push(Shape::Arc {
+                        cx,
+                        cy: cy - 2.0 * unit,
+                        r: radius * unit,
+                        w: 4.6 * unit,
+                        a0: start,
+                        a1: end,
+                    });
+                }
+            }
+            shapes
+        }
         MicState::Processing => {
             let start = -PI * 0.5 + time * 2.0 * PI;
             vec![Shape::Arc {
@@ -266,6 +295,49 @@ fn glyph_shapes(state: MicState, cx: f32, cy: f32, diameter: f32, time: f32) -> 
     }
 }
 
+fn lyre_shapes(
+    cx: f32,
+    cy: f32,
+    diameter: f32,
+    frame: [f32; 4],
+    accent: [f32; 4],
+) -> Vec<(Shape, [f32; 4])> {
+    let scale = diameter / 128.0;
+    let x = |v: f32| cx + (v - 64.0) * scale;
+    let y = |v: f32| cy + (v - 64.0) * scale;
+    let line = |ax: f32, ay: f32, bx: f32, by: f32, w: f32| Shape::Capsule {
+        ax: x(ax),
+        ay: y(ay),
+        bx: x(bx),
+        by: y(by),
+        w: w * scale,
+    };
+    vec![
+        (
+            Shape::Arc {
+                cx: x(64.0),
+                cy: y(60.0),
+                r: 24.0 * scale,
+                w: 8.5 * scale,
+                a0: 0.0,
+                a1: PI,
+            },
+            frame,
+        ),
+        (line(40.0, 60.0, 34.0, 30.0, 8.5), frame),
+        (line(88.0, 60.0, 94.0, 30.0, 8.5), frame),
+        (line(34.0, 30.0, 94.0, 30.0, 8.5), frame),
+        (line(34.0, 30.0, 28.0, 25.0, 8.5), frame),
+        (line(94.0, 30.0, 100.0, 25.0, 8.5), frame),
+        (line(54.5, 39.0, 54.5, 72.0, 6.0), accent),
+        (line(64.0, 39.0, 64.0, 83.0, 6.0), accent),
+        (line(73.5, 39.0, 73.5, 70.0, 6.0), accent),
+        (line(83.5, 18.0, 83.5, 108.0, 8.0), accent),
+        (line(76.5, 18.0, 90.5, 18.0, 8.0), accent),
+        (line(76.5, 108.0, 90.5, 108.0, 8.0), accent),
+    ]
+}
+
 pub fn state_icon(state: MicState, size: u32) -> IconImage {
     let palette: &Palette = &LIGHT;
     let s = size as f32;
@@ -282,7 +354,7 @@ pub fn state_icon(state: MicState, size: u32) -> IconImage {
     );
     let glyph_scale = s * 0.58;
     for shape in glyph_shapes(state, center, center, glyph_scale, 0.0) {
-        canvas.fill(shape, rgba(palette.glyph));
+        canvas.fill(shape, rgba(palette.glyph_on(state)));
     }
     canvas.into_image()
 }
@@ -291,28 +363,20 @@ pub fn app_icon(size: u32) -> IconImage {
     let palette = &LIGHT;
     let s = size as f32;
     let mut canvas = Canvas::new(size);
-    let center = s * 0.5;
     canvas.fill(
         Shape::RoundRect {
-            x0: s * 0.04,
-            y0: s * 0.04,
-            x1: s * 0.96,
-            y1: s * 0.96,
-            r: s * 0.22,
+            x0: s * 0.03125,
+            y0: s * 0.03125,
+            x1: s * 0.96875,
+            y1: s * 0.96875,
+            r: s * 0.211,
         },
-        rgba(palette.accent),
+        rgba(palette.primary),
     );
-    canvas.fill(
-        Shape::Circle {
-            cx: center,
-            cy: center,
-            r: s * 0.36,
-        },
-        rgba(palette.accent_hover),
-    );
-    let glyph_scale = s * 0.50;
-    for shape in glyph_shapes(MicState::Idle, center, center, glyph_scale, 0.0) {
-        canvas.fill(shape, rgba(palette.glyph));
+    let frame = [0.98, 0.97, 0.96, 1.0];
+    let accent = rgba(palette.accent);
+    for (shape, color) in lyre_shapes(s * 0.5, s * 0.5, s * 0.72, frame, accent) {
+        canvas.fill(shape, color);
     }
     canvas.into_image()
 }

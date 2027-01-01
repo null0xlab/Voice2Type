@@ -1,6 +1,6 @@
 # Testing and verification
 
-This page explains how to run the automated gates, what the unit tests cover, and which manual checks and known gaps exist. Only Windows is implemented; see [PLATFORM_SUPPORT.md](PLATFORM_SUPPORT.md). For recorded results from the last verification session, see [../IMPLEMENTATION_LOG.md](../IMPLEMENTATION_LOG.md).
+This page explains how to run the automated gates, what the unit tests cover, and which manual checks and known gaps exist. Windows is the only runtime verified by the maintainers; see [PLATFORM_SUPPORT.md](PLATFORM_SUPPORT.md). For recorded results from the last verification session, see [../IMPLEMENTATION_LOG.md](../IMPLEMENTATION_LOG.md) and [benchmarks/](benchmarks/).
 
 ## Automated gates
 
@@ -12,6 +12,7 @@ cargo xtask lint-comments
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo deny check
+python tools\i18n\i18n.py validate
 ```
 
 or run the script:
@@ -20,7 +21,13 @@ or run the script:
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check-gates.ps1
 ```
 
-`scripts/check-gates.ps1` stops at the first failure and throws if `cargo-deny` is missing instead of silently skipping it. The GitHub Actions workflow in `.github/workflows/windows.yml` runs formatting, comment lint, clippy and tests on `windows-latest` with MSYS2 MinGW-w64, and runs `cargo-deny-action` separately.
+`scripts/check-gates.ps1` stops at the first failure and throws if `cargo-deny` is missing instead of silently skipping it.
+
+GitHub Actions runs three workflows:
+
+- `.github/workflows/windows.yml` runs formatting, comment lint, clippy, tests and `cargo deny check` (installed with `taiki-e/install-action`) on `windows-latest` with MSYS2 MinGW-w64, builds the release executable and NSIS installer, and uploads `Voice2Type-Windows`.
+- `.github/workflows/linux.yml` installs GTK3, AppIndicator, ALSA, xdo and pkg-config development packages, runs formatting, comment lint, clippy and tests, then packages `.deb` and `.tar.gz` artifacts. This is a structural porting baseline; Linux runtime behavior is not verified.
+- `.github/workflows/macos.yml` runs formatting, comment lint, clippy and tests on `macos-latest`, then packages `.dmg` and `.zip` artifacts. This is a structural porting baseline; macOS runtime behavior is not verified.
 
 ### What each gate enforces
 
@@ -31,20 +38,34 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check-gates.ps1
 | `cargo clippy --workspace --all-targets -- -D warnings` | Workspace lints including tests and binary targets; the vendored TinyASR crate is excluded from the workspace, so its own dead-code warning does not fail this gate |
 | `cargo test --workspace` | Unit tests across all workspace crates |
 | `cargo deny check` | Advisory, licence, duplicate-version, wildcard and source policy from `deny.toml` |
+| `python tools/i18n/i18n.py validate` | Source keys match `locales/ui/en.json`; every locale has the same keys, non-empty values and identical placeholder sets |
 
-`deny.toml` allows the licence identifiers present in the resolved graph, denies wildcard dependencies and unknown registries or git sources, and treats multiple versions as warnings. `cargo deny check` requires network access to refresh the RustSec advisory database unless it is cached.
+`deny.toml` allows the licence identifiers present in the resolved graph, denies wildcard dependencies and unknown registries or git sources, and treats multiple versions as warnings. `cargo deny check` requires network access to refresh the RustSec advisory database unless it is cached. `tools/i18n/i18n.py` and `tools/brand/generate_logo.py` are development tools; `validate` runs offline.
 
 ## Unit test coverage
 
-At the 2027-01-01 verification run, `cargo test --workspace` passed 138 tests: 15 in the `voice2type` binary, 27 in `voice2type-asr`, 90 in `voice2type-core`, 2 in `voice2type-platform`, and 4 in `xtask`. The UI crate, `voice2type-poc` and `voice2type-platform-probe` have no automated tests of their own.
+At the 2027-01-01 verification run, `cargo test --workspace` passed **152 tests**: 16 in the `voice2type` binary, 27 in `voice2type-asr`, 97 in `voice2type-core`, 2 in `voice2type-platform`, 6 in `voice2type-ui` and 4 in `xtask`. The `voice2type-poc` and `voice2type-platform-probe` diagnostic binaries have no automated tests of their own.
 
-- **`voice2type-core`**: config round-trip, schema 1 to 2 migration, invalid-config handling, normalization; one-off and continuous state machines, pending phrase capacity/expiry, auto-pause reasons, gate classification and RMS; insertion method/paste chord rules and known-terminal matching; IPC encoding/parsing and size limits; microphone position clamping and defaults; shortcut parsing, rendering, validation, reserved chords and default bindings; text assembly, phrase separators and non-BMP scalars.
+- **`voice2type-core`**: catalog and coverage rules; config schema 3 defaults, round-trip, schema 1/2 migration, invalid-config preservation and normalization; energy gate and RMS behavior; insertion method/paste chord rules and terminal matching; IPC encoding/parsing and size limits; microphone position clamping; shortcut parsing, rendering, validation, reserved chords and defaults (including `Ctrl+Alt+L` switch language); one-off and continuous state machines, pending capacity/expiry, pause/resume and language switching; text assembly and phrase separators; interface language table, key/placeholder parity, tag normalization, lookup fallback and OS-to-speech mapping.
 - **`voice2type-asr`**: WAV parsing/encoding and resampling; model store registry, SHA-256 helpers and atomic writes; download client behavior against local synthetic HTTP servers, including Range/If-Range resume, server-ignoring-range reset, size mismatch, checksum rejection, cancellation, gzip decompression and install flows; engine wrappers where testable without real model files.
 - **`voice2type-platform`**: global shortcut representation round-trips; Windows-only OS behavior is mostly covered by the probes below rather than unit tests.
-- **`voice2type-app`**: CLI argument parsing and help text, path and IPC endpoint naming, download worker row initialization and ID sanitization, plus any controller-local tests in the binary target.
+- **`voice2type-ui`**: Aegean token values match the brand specification; text pairs meet WCAG AA contrast; state glyphs meet contrast on every state color; idle/listening/paused/error state colors differ; complex scripts shape with runtime system fonts (Bengali and Devanagari conjuncts); Arabic words are placed in visual RTL order.
+- **`voice2type-app`**: CLI argument parsing and help text, path and IPC endpoint naming, download worker row initialization and ID sanitization, plus controller-local tests in the binary target.
 - **`xtask`**: the comment linter's tokenizer rules, including comment markers inside literals and nested block comments.
 
-Add tests next to the behavior you change. Pure rules belong in `voice2type-core`; download/store behavior can use loopback test servers; Windows probes and manual steps are for behavior that needs a desktop session.
+Add tests next to the behavior you change. Pure rules belong in `voice2type-core`; download/store behavior can use loopback test servers; Windows probes and manual steps are for behavior that needs a desktop session. Locale changes are checked with `python tools/i18n/i18n.py validate` and, when installer strings change, `python tools/i18n/gen_nsis_langs.py`.
+
+## Installer verification
+
+Built with NSIS 3.11 using `makensis /V2 packaging\windows\voice2type.nsi` from the repository root after `cargo build --release`. The installer is written to `dist\windows\Voice2Type-Setup-0.1.0.exe` and is ignored by git. The 2027-01-01 verification covered:
+
+- **Artifact:** about 8 MB (well under the 20 MB target); the release executable is about 18.8 MB and has no bundled speech models.
+- **Silent install** (`Voice2Type-Setup-0.1.0.exe /S`): exit code 0. Installed `%LOCALAPPDATA%\Programs\Voice2Type\voice2type.exe` and `uninstall.exe`, created `Voice2Type.lnk` and `Uninstall Voice2Type.lnk` in the Start Menu folder, and wrote per-user uninstall registry values (`DisplayName`, `DisplayVersion`, `Publisher`, `InstallLocation`, `UninstallString`, `EstimatedSize`). No administrator rights were needed.
+- **Profile preservation on install:** an existing schema 2 `%APPDATA%\voice2type\Voice2Type\config\config.toml` was unchanged after installation.
+- **Installed binary:** `voice2type.exe --version` printed `Voice2Type 0.1.0`; launching it stayed running (~89.5 MB working set), `--diagnose` exited 0 and printed paths/language/overlay diagnostics, and `--quit` stopped it cleanly. The schema 2 profile loaded with the new in-memory defaults and was preserved on disk.
+- **Silent uninstall** (`uninstall.exe /S`): exit code 0. Removed the install directory, Start Menu folder and installer registry keys. The user profile `config.toml` hash and three installed model files were unchanged.
+
+The installer is unsigned. Windows SmartScreen may warn when running a downloaded copy; verify the source or build it yourself. Upgrade-in-place and clean-machine testing are still open.
 
 ## Manual Windows smoke checks
 
@@ -65,7 +86,7 @@ Expected results:
 
 - `--version` prints `Voice2Type 0.1.0` and exits 0.
 - `--help` prints usage, including `--autostart-status`, and exits 0.
-- `--diagnose` prints paths, onboarding state, active language, model registry metadata, instance lock state and autostart state, ending with `A diagnostic report contains no audio and no transcripts.` and exits 0.
+- `--diagnose` prints paths, onboarding state, active speech language, model registry metadata, instance lock state and autostart state, ending with `A diagnostic report contains no audio and no transcripts.` and exits 0.
 - `--autostart-status` prints whether autostart is enabled, disabled or unavailable, and exits 0.
 - An unknown argument prints an error and usage and exits 2.
 
@@ -88,7 +109,7 @@ What to check:
 - Forwarded `--settings` and `--action talk` exit 0 while the instance is running.
 - `--quit` exits 0, the app exits with code 0, the log ends with `Voice2Type stopped`, and no `voice2type` process remains.
 - A second `--quit` with no running instance exits 0.
-- With the setup already complete, `voice2type --autostart` with no running instance starts a resident hidden app (tray plus overlay host). It is expected to keep running until `--quit` or tray/menu Quit.
+- With setup already complete, `voice2type --autostart` with no running instance starts a resident hidden app (tray plus overlay host). It is expected to keep running until `--quit` or tray/menu Quit.
 
 Window enumeration note: the process has several top-level windows. The overlay host class `Voice2TypeOverlayHost` is titled `Voice2Type`; the eframe settings window is titled `Voice2Type Settings`. `Get-Process`'s `MainWindowTitle` can show the overlay title rather than the settings title.
 
@@ -110,6 +131,10 @@ Remove-Item $out, $err -ErrorAction SilentlyContinue
 ```
 
 Repeat for `--help` and `--diagnose`; confirm `--bogus` exits 2. Launch the release build with `--settings`, confirm the window appears without a console window, forward `--action talk`, and stop it with `--quit`.
+
+### Performance harness
+
+The 2027-01-01 before/after numbers in [benchmarks/2027-01-01-windows-x86_64.md](benchmarks/2027-01-01-windows-x86_64.md) were collected with a temporary PowerShell harness (`%TEMP%\v2t-bench.ps1`, not committed). It launches a resident or `--settings` instance, waits for the target window, samples `TotalProcessorTime`, working set, private bytes and thread count, and stops the app with `--quit`. Scenarios cover warm startup-to-window, hidden idle with mic visible or hidden, settings visible idle, continuous silence (`--autostart` with `resume_continuous = true`) and one-off silence (`--trigger`). The harness is not a substitute for a committed `tools/bench` runner with 60-second p50/p95 runs.
 
 ## M0 probe binaries
 
@@ -152,12 +177,11 @@ The following are known verification gaps rather than passing tests:
 
 - Live model downloads from Hugging Face: catalog search, multi-select queue, live progress, cancel and resume across restart, corrupt checksum rejection against a real server, removal, and manual import.
 - End-to-end dictation into real editors, browsers and terminals, including focus recheck, pending transcript handling and automatic pause in password fields.
-- Full focus-spy test of the actual app overlay across show, menu, submenu, drag and bubble while another window holds focus.
+- Full focus-spy test of the actual app overlay across show, menu, submenu, drag and bubble while another window holds focus, and visual screenshot review of the five-tab settings/onboarding in light/dark themes and RTL/complex-script languages.
 - Tray icon state variants and hidden-microphone invariant checks.
 - Continuous-listening edge cases: device loss and hot-plug, lock/suspend and resume, user pause survival, no-indicator refusal.
-- Latency, memory, CPU, wakeup, idle-unload and battery measurements from PLAN section 10, including p50/p95 runs and 30-minute network audits. The current measurement record is in `docs/benchmarks/`.
-- Visual review of onboarding and settings against planned wireframes, light/dark themes and Bengali text.
-- macOS, Linux X11 and Wayland: not implemented and not testable from this tree.
-- Release packaging, signing, upgrade/uninstall and clean-machine verification.
+- Committed performance harness, 60-second p50/p95 runs, wakeups, battery, latency and 30-minute network audits from PLAN section 10. Current single-machine measurements are in `docs/benchmarks/`.
+- Installer upgrade-in-place, clean-machine install, code signing and notarization.
+- macOS, Linux X11 and Wayland runtime behavior. CI compiles and packages the scaffold, but nothing there is runtime-verified.
 
 See [../IMPLEMENTATION_LOG.md](../IMPLEMENTATION_LOG.md) for the current open-issue list.

@@ -6,6 +6,8 @@ use egui::{
     Stroke, Vec2,
 };
 
+use voice2type_core::i18n::{t, tf, ui_is_rtl};
+
 use crate::theme::{MicState, Palette, with_alpha};
 
 pub const MENU_WIDTH: f32 = 252.0;
@@ -78,12 +80,10 @@ impl Default for OverlayModel {
 
 impl OverlayModel {
     pub fn pause_row_label(&self) -> &'static str {
-        if !self.continuous_on {
-            "Pause continuous listening"
-        } else if self.continuous_paused {
-            "Resume continuous listening"
+        if !self.continuous_on || !self.continuous_paused {
+            t("Pause continuous listening")
         } else {
-            "Pause continuous listening"
+            t("Resume continuous listening")
         }
     }
 
@@ -140,6 +140,12 @@ pub struct SubmenuRowLayout {
 }
 
 #[derive(Clone, Debug)]
+pub struct LanguageBadgeLayout {
+    pub rect: Rect,
+    pub text: String,
+}
+
+#[derive(Clone, Debug)]
 pub struct OverlayLayout {
     pub window_x: i32,
     pub window_y: i32,
@@ -149,6 +155,7 @@ pub struct OverlayLayout {
     pub local_origin: Pos2,
     pub mic_center: Pos2,
     pub mic_radius: f32,
+    pub language_badge: Option<LanguageBadgeLayout>,
     pub bubble: Option<BubbleLayout>,
     pub menu: Option<Rect>,
     pub menu_rows: Vec<MenuRowLayout>,
@@ -172,7 +179,7 @@ impl OverlayLayout {
     }
 
     pub fn hit_test(&self, local: Pos2) -> Option<OverlayHit> {
-        if local.distance(self.mic_center) <= self.mic_radius + 2.0 {
+        if self.mic_hit(local) {
             return Some(OverlayHit::Mic);
         }
         for (position, row) in self.submenu_rows.iter().enumerate() {
@@ -200,6 +207,10 @@ impl OverlayLayout {
 
     pub fn mic_hit(&self, local: Pos2) -> bool {
         local.distance(self.mic_center) <= self.mic_radius + 2.0
+            || self
+                .language_badge
+                .as_ref()
+                .is_some_and(|badge| badge.rect.contains(local))
     }
 
     pub fn menu_row_at(&self, local: Pos2) -> Option<usize> {
@@ -279,6 +290,28 @@ pub fn compute_layout(
         Pos2::new(c.x + radius + pad, c.y + radius + pad),
     );
 
+    let mut language_badge = None;
+    if model.visible
+        && let Some(active) = model.languages.iter().find(|language| language.active)
+    {
+        let text = active.code.to_uppercase();
+        let font = FontId::proportional(9.5);
+        let width = ctx.fonts_mut(|fonts| {
+            fonts
+                .layout_no_wrap(text.clone(), font, Color32::WHITE)
+                .size()
+                .x
+        });
+        let w = (width + 12.0).max(24.0);
+        let h = 15.0;
+        let rect = Rect::from_center_size(
+            Pos2::new(c.x, c.y + radius + 1.0 + h * 0.5),
+            Vec2::new(w, h),
+        );
+        bounds = bounds.union(rect);
+        language_badge = Some(LanguageBadgeLayout { rect, text });
+    }
+
     let mut bubble = None;
     if model.visible && model.live_text && !model.bubble_text.trim().is_empty() {
         let font = FontId::proportional(13.5);
@@ -324,9 +357,22 @@ pub fn compute_layout(
     if model.visible && model.menu_open {
         let menu_h =
             MENU_ROW_COUNT as f32 * MENU_ROW_HEIGHT + MENU_SEPARATOR_HEIGHT + 2.0 * MENU_PADDING_V;
-        let mut left = c.x + radius + MENU_GAP;
-        if left + MENU_WIDTH > work.right() - MENU_EDGE_MARGIN {
-            left = c.x - radius - MENU_GAP - MENU_WIDTH;
+        let rtl = ui_is_rtl();
+        let preferred = if rtl {
+            c.x - radius - MENU_GAP - MENU_WIDTH
+        } else {
+            c.x + radius + MENU_GAP
+        };
+        let fallback = if rtl {
+            c.x + radius + MENU_GAP
+        } else {
+            c.x - radius - MENU_GAP - MENU_WIDTH
+        };
+        let mut left = preferred;
+        if left < work.left() + MENU_EDGE_MARGIN
+            || left + MENU_WIDTH > work.right() - MENU_EDGE_MARGIN
+        {
+            left = fallback;
         }
         let left = left.clamp(
             work.left() + MENU_EDGE_MARGIN,
@@ -338,11 +384,11 @@ pub fn compute_layout(
         );
         let menu_rect = Rect::from_min_size(Pos2::new(left, top), Vec2::new(MENU_WIDTH, menu_h));
         let labels = [
-            "Language".to_string(),
+            t("Language").to_string(),
             model.pause_row_label().to_string(),
-            "Hide microphone".to_string(),
-            "Settings...".to_string(),
-            "Quit".to_string(),
+            t("Hide microphone").to_string(),
+            t("Settings...").to_string(),
+            t("Quit").to_string(),
         ];
         let enabled = [true, model.pause_row_enabled(), true, true, true];
         let mut y = top + MENU_PADDING_V;
@@ -383,9 +429,9 @@ pub fn compute_layout(
                 code: None,
             };
             if model.languages.is_empty() {
-                entries.push(note_row("No languages installed"));
+                entries.push(note_row(t("No languages installed")));
             } else if model.languages.len() == 1 {
-                entries.push(note_row("(no other languages installed)"));
+                entries.push(note_row(t("(no other languages installed)")));
             }
             let available_for_languages =
                 max_rows.saturating_sub(if entries.is_empty() { 0 } else { 1 });
@@ -395,7 +441,10 @@ pub fn compute_layout(
                     let shown = available_for_languages.saturating_sub(1);
                     let hidden = languages.len() - shown;
                     languages.truncate(shown);
-                    Some(format!("+{hidden} more in Settings"))
+                    Some(tf(
+                        "+{hidden} more in Settings",
+                        &[("hidden", &hidden.to_string())],
+                    ))
                 } else {
                     None
                 };
@@ -414,9 +463,19 @@ pub fn compute_layout(
                 entries.push(note_row(&note));
             }
             let sub_h = entries.len() as f32 * MENU_ROW_HEIGHT + 2.0 * MENU_PADDING_V;
-            let mut sub_left = menu_rect.right() + 4.0;
-            if sub_left + MENU_WIDTH > work.right() - MENU_EDGE_MARGIN {
-                sub_left = menu_rect.left() - 4.0 - MENU_WIDTH;
+            let mut sub_left = if rtl {
+                menu_rect.left() - 4.0 - MENU_WIDTH
+            } else {
+                menu_rect.right() + 4.0
+            };
+            if sub_left < work.left() + MENU_EDGE_MARGIN
+                || sub_left + MENU_WIDTH > work.right() - MENU_EDGE_MARGIN
+            {
+                sub_left = if rtl {
+                    menu_rect.right() + 4.0
+                } else {
+                    menu_rect.left() - 4.0 - MENU_WIDTH
+                };
             }
             let sub_left = sub_left.clamp(
                 work.left() + MENU_EDGE_MARGIN,
@@ -454,6 +513,10 @@ pub fn compute_layout(
 
     let local_origin = origin_logical;
     let mic_center = Pos2::new(c.x, c.y) + shift;
+    let language_badge = language_badge.map(|mut badge| {
+        badge.rect = shift_rect(badge.rect);
+        badge
+    });
     let bubble = bubble.map(|mut bubble| {
         bubble.rect = shift_rect(bubble.rect);
         bubble
@@ -476,6 +539,7 @@ pub fn compute_layout(
         local_origin,
         mic_center,
         mic_radius: radius,
+        language_badge,
         bubble,
         menu,
         menu_rows,
@@ -497,6 +561,9 @@ pub fn paint_overlay(ctx: &Context, model: &OverlayModel, layout: &OverlayLayout
     }
     let opacity = voice2type_core::position::clamp_opacity(model.opacity);
     paint_circle(&painter, model, layout, &palette, opacity);
+    if let Some(badge) = &layout.language_badge {
+        paint_language_badge(&painter, badge, &palette, opacity);
+    }
     if let Some(bubble) = &layout.bubble {
         paint_bubble(&painter, bubble, &palette, opacity);
     }
@@ -543,7 +610,7 @@ fn paint_circle(
         (r - 0.5).max(1.0),
         Stroke::new(1.0, with_alpha(Color32::WHITE, 0.10 * opacity)),
     );
-    let glyph = with_alpha(palette.glyph, opacity);
+    let glyph = with_alpha(palette.glyph_on(model.state), opacity);
     paint_glyph(painter, model.state, center, d, glyph, model.time_seconds);
 }
 
@@ -590,6 +657,32 @@ pub fn paint_glyph(
                 ],
                 Stroke::new(stroke_width, color),
             );
+            if state == MicState::Idle {
+                painter.line_segment(
+                    [
+                        Pos2::new(cx - 24.0 * u, cy + 24.0 * u),
+                        Pos2::new(cx + 24.0 * u, cy - 24.0 * u),
+                    ],
+                    Stroke::new((6.0 * u).max(1.6), color),
+                );
+            } else {
+                for radius in [27.0_f32, 35.0_f32] {
+                    for (start, end) in [(-0.28 * PI, 0.28 * PI), (0.72 * PI, 1.28 * PI)] {
+                        let mut wave = Vec::new();
+                        for step in 0..=12 {
+                            let angle = start + (end - start) * step as f32 / 12.0;
+                            wave.push(Pos2::new(
+                                cx + radius * u * angle.cos(),
+                                cy - 2.0 * u + radius * u * angle.sin(),
+                            ));
+                        }
+                        painter.add(Shape::line(
+                            wave,
+                            PathStroke::new((4.6 * u).max(1.2), color),
+                        ));
+                    }
+                }
+            }
         }
         MicState::Processing => {
             let ring_r = 18.5 * u;
@@ -633,6 +726,38 @@ pub fn paint_glyph(
             painter.circle_filled(Pos2::new(cx, cy + 18.0 * u), 5.0 * u, color);
         }
     }
+}
+
+fn paint_language_badge(
+    painter: &Painter,
+    badge: &LanguageBadgeLayout,
+    palette: &Palette,
+    opacity: f32,
+) {
+    let corner = CornerRadius::same(7);
+    painter.rect_filled(
+        badge.rect.translate(Vec2::new(0.0, 1.0)),
+        corner,
+        with_alpha(palette.shadow, 0.18 * opacity),
+    );
+    painter.rect_filled(
+        badge.rect,
+        corner,
+        with_alpha(palette.surface, 0.96 * opacity),
+    );
+    painter.rect_stroke(
+        badge.rect,
+        corner,
+        Stroke::new(1.0, with_alpha(palette.border_strong, opacity)),
+        egui::StrokeKind::Inside,
+    );
+    painter.text(
+        badge.rect.center(),
+        Align2::CENTER_CENTER,
+        &badge.text,
+        FontId::proportional(9.5),
+        with_alpha(palette.primary, opacity),
+    );
 }
 
 fn paint_bubble(painter: &Painter, bubble: &BubbleLayout, palette: &Palette, opacity: f32) {
@@ -693,6 +818,7 @@ fn paint_bubble(painter: &Painter, bubble: &BubbleLayout, palette: &Palette, opa
 
 fn paint_menu(painter: &Painter, model: &OverlayModel, layout: &OverlayLayout, palette: &Palette) {
     let shadow = with_alpha(palette.shadow, 0.25);
+    let rtl = ui_is_rtl();
     if let Some(rect) = layout.menu {
         let corner = CornerRadius::same(10);
         painter.rect_filled(rect.translate(Vec2::new(0.0, 3.0)), corner, shadow);
@@ -712,20 +838,34 @@ fn paint_menu(painter: &Painter, model: &OverlayModel, layout: &OverlayLayout, p
             } else {
                 with_alpha(palette.text, 0.42)
             };
-            painter.text(
-                Pos2::new(row.rect.left() + 12.0, row.rect.center().y),
-                Align2::LEFT_CENTER,
-                &row.label,
-                FontId::proportional(13.5),
-                text_color,
-            );
+            if rtl {
+                painter.text(
+                    Pos2::new(row.rect.right() - 12.0, row.rect.center().y),
+                    Align2::RIGHT_CENTER,
+                    &row.label,
+                    FontId::proportional(13.5),
+                    text_color,
+                );
+            } else {
+                painter.text(
+                    Pos2::new(row.rect.left() + 12.0, row.rect.center().y),
+                    Align2::LEFT_CENTER,
+                    &row.label,
+                    FontId::proportional(13.5),
+                    text_color,
+                );
+            }
             if row.has_submenu {
-                let arrow_x = row.rect.right() - 14.0;
+                let arrow_x = if rtl {
+                    row.rect.left() + 14.0
+                } else {
+                    row.rect.right() - 14.0
+                };
                 let cy = row.rect.center().y;
                 painter.text(
                     Pos2::new(arrow_x, cy),
                     Align2::CENTER_CENTER,
-                    "›",
+                    if rtl { "<" } else { ">" },
                     FontId::proportional(17.0),
                     text_color,
                 );
@@ -733,14 +873,23 @@ fn paint_menu(painter: &Painter, model: &OverlayModel, layout: &OverlayLayout, p
                     model.languages.iter().find(|language| language.active)
                 {
                     let label = &active_language.label;
-                    let note_right = arrow_x - 12.0;
-                    painter.text(
-                        Pos2::new(note_right, cy),
-                        Align2::RIGHT_CENTER,
-                        label,
-                        FontId::proportional(12.5),
-                        palette.text_muted,
-                    );
+                    if rtl {
+                        painter.text(
+                            Pos2::new(arrow_x + 12.0, cy),
+                            Align2::LEFT_CENTER,
+                            label,
+                            FontId::proportional(12.5),
+                            palette.text_muted,
+                        );
+                    } else {
+                        painter.text(
+                            Pos2::new(arrow_x - 12.0, cy),
+                            Align2::RIGHT_CENTER,
+                            label,
+                            FontId::proportional(12.5),
+                            palette.text_muted,
+                        );
+                    }
                 }
             }
         }
@@ -774,27 +923,48 @@ fn paint_menu(painter: &Painter, model: &OverlayModel, layout: &OverlayLayout, p
             } else {
                 palette.text_muted
             };
-            painter.text(
-                Pos2::new(row.rect.left() + 12.0, row.rect.center().y),
-                Align2::LEFT_CENTER,
-                &row.label,
-                FontId::proportional(13.5),
-                text_color,
-            );
-            if row.active {
-                painter.circle_filled(
-                    Pos2::new(row.rect.right() - 16.0, row.rect.center().y),
-                    4.0,
-                    palette.accent,
-                );
-            } else if !row.note.is_empty() {
+            if rtl {
                 painter.text(
                     Pos2::new(row.rect.right() - 12.0, row.rect.center().y),
                     Align2::RIGHT_CENTER,
-                    &row.note,
-                    FontId::proportional(11.5),
-                    palette.text_faint,
+                    &row.label,
+                    FontId::proportional(13.5),
+                    text_color,
                 );
+            } else {
+                painter.text(
+                    Pos2::new(row.rect.left() + 12.0, row.rect.center().y),
+                    Align2::LEFT_CENTER,
+                    &row.label,
+                    FontId::proportional(13.5),
+                    text_color,
+                );
+            }
+            if row.active {
+                let dot_x = if rtl {
+                    row.rect.left() + 16.0
+                } else {
+                    row.rect.right() - 16.0
+                };
+                painter.circle_filled(Pos2::new(dot_x, row.rect.center().y), 4.0, palette.accent);
+            } else if !row.note.is_empty() {
+                if rtl {
+                    painter.text(
+                        Pos2::new(row.rect.left() + 12.0, row.rect.center().y),
+                        Align2::LEFT_CENTER,
+                        &row.note,
+                        FontId::proportional(11.5),
+                        palette.text_faint,
+                    );
+                } else {
+                    painter.text(
+                        Pos2::new(row.rect.right() - 12.0, row.rect.center().y),
+                        Align2::RIGHT_CENTER,
+                        &row.note,
+                        FontId::proportional(11.5),
+                        palette.text_faint,
+                    );
+                }
             }
         }
     }

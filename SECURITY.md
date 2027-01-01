@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Voice2Type is pre-release software. Only the current development line on the default branch is supported for security fixes. There are no published or signed release binaries yet, and only the Windows backend is implemented.
+Voice2Type is pre-release software. Only the current development line on the default branch is supported for security fixes. Windows 11 x86-64 is the only implemented and runtime-verified backend. macOS and Linux have partial, unverified port scaffolds built and packaged by CI that are not supported runtimes. The Windows installer is unsigned and distributed through GitHub Actions artifacts; no signed GitHub Release has been published yet.
 
 | Version | Supported |
 | --- | --- |
@@ -13,13 +13,13 @@ Voice2Type is pre-release software. Only the current development line on the def
 
 Please do not open a public issue that includes exploit details, proof-of-concept code, transcripts, audio or other sensitive data.
 
-Once the repository is public, use GitHub's private vulnerability reporting for this repository: open the repository's **Security** tab and choose **Report a vulnerability**. If private reporting is not available, open a minimal public issue asking the maintainers for a private contact channel without describing the vulnerability or its details.
+Use GitHub's private vulnerability reporting for this repository: open the repository's **Security** tab and choose **Report a vulnerability**. If private reporting is not available, open a minimal public issue asking the maintainers for a private contact channel without describing the vulnerability or its details.
 
 Include where possible:
 
 - Voice2Type version or commit, build type (debug or release) and toolchain
-- Windows version and architecture
-- Affected component (for example local IPC, clipboard insertion, injection, model download/verification, autostart, overlay host)
+- Windows version and architecture (or the platform for scaffold-only issues)
+- Affected component (for example local IPC, clipboard insertion, injection, model download/verification, autostart, overlay host, installer)
 - Clear reproduction steps and impact
 - Sanitized logs or screenshots that do not contain transcripts, audio or personal data
 
@@ -29,12 +29,13 @@ The maintainers will acknowledge the report, investigate and coordinate disclosu
 
 In scope for this repository:
 
-- The `voice2type` application, its helper binaries (`voice2type-poc`, `voice2type-platform-probe`) and the workspace crates
+- The `voice2type` application, its helper binaries (`voice2type-poc`, `voice2type-platform-probe`), installer/uninstaller scripts and workspace crates
 - Local single-instance lock and IPC command channel
 - Model catalog, download verification, decompression and local model store
 - Clipboard snapshot/restore, direct Unicode typing, paste simulation and target checks
 - Floating microphone overlay host, tray integration, global shortcuts and autostart handling
-- Privacy guarantees: no telemetry, no audio or transcript on disk or in logs, no network access except user-started model downloads
+- Interface translation catalogs, build-time embedding and NSIS language generation
+- Privacy guarantees: no telemetry, no runtime translation/font network calls, no audio or transcript on disk or in logs, no network access except user-started model downloads
 
 Out of scope:
 
@@ -42,7 +43,8 @@ Out of scope:
 - Vulnerabilities in Hugging Face or network infrastructure
 - Unsigned development builds being flagged by SmartScreen or antivirus
 - Attacks that require an attacker with the same user's privileges or physical access to an unlocked session
-- Missing platform features that are already documented as unimplemented or limited (for example macOS, Linux X11 and Wayland backends, or password-field detection on Wayland)
+- Missing platform features that are already documented as unimplemented or limited (for example macOS/Linux runtime backends, Wayland portals/layer-shell, or password-field detection on non-Windows platforms)
+- Machine-translation quality or wording preferences (report those through the localization contribution process instead)
 
 ## Safe harbor
 

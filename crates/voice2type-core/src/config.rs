@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::shortcut::Platform;
 
-pub const CONFIG_SCHEMA: u32 = 2;
+pub const CONFIG_SCHEMA: u32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -40,11 +40,11 @@ impl MicSize {
         }
     }
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Small => "Small",
-            Self::Medium => "Medium",
-            Self::Large => "Large",
+            Self::Small => crate::i18n::t("Small"),
+            Self::Medium => crate::i18n::t("Medium"),
+            Self::Large => crate::i18n::t("Large"),
         }
     }
 }
@@ -70,6 +70,7 @@ pub struct Config {
     pub schema: u32,
     pub onboarding_complete: bool,
     pub active_language: String,
+    pub interface_language: String,
     pub talk_shortcut: String,
     pub talk_behavior: TalkBehavior,
     pub pause_shortcut: String,
@@ -99,11 +100,12 @@ impl Default for Config {
             schema: CONFIG_SCHEMA,
             onboarding_complete: false,
             active_language: "en".to_string(),
+            interface_language: "en".to_string(),
             talk_shortcut: "Ctrl+Alt+Space".to_string(),
             talk_behavior: TalkBehavior::PushToTalk,
             pause_shortcut: "Ctrl+Alt+P".to_string(),
             toggle_mic_shortcut: String::new(),
-            switch_language_shortcut: String::new(),
+            switch_language_shortcut: "Ctrl+Alt+L".to_string(),
             open_settings_shortcut: String::new(),
             insertion_mode: InsertionMode::Auto,
             microphone: "default".to_string(),
@@ -126,12 +128,10 @@ impl Default for Config {
 
 impl Config {
     pub fn for_platform(_platform: Platform) -> Self {
+        let tag = crate::i18n::detect_os_tag();
         Self {
-            active_language: if platform_locale_starts_with_bn() {
-                "bn".to_string()
-            } else {
-                "en".to_string()
-            },
+            active_language: crate::i18n::speech_language_for_locale(&tag),
+            interface_language: crate::i18n::normalize_language_tag(&tag).to_string(),
             ..Self::default()
         }
     }
@@ -140,6 +140,9 @@ impl Config {
         self.schema = CONFIG_SCHEMA;
         if self.active_language.trim().is_empty() {
             self.active_language = "en".to_string();
+        }
+        if crate::i18n::language_by_code(&self.interface_language).is_none() {
+            self.interface_language = "en".to_string();
         }
         if self.microphone.trim().is_empty() {
             self.microphone = "default".to_string();
@@ -156,14 +159,6 @@ impl Config {
     pub fn to_toml(&self) -> Result<String, ConfigError> {
         toml::to_string_pretty(self).map_err(|error| ConfigError::Serialize(error.to_string()))
     }
-}
-
-fn platform_locale_starts_with_bn() -> bool {
-    ["LC_ALL", "LC_MESSAGES", "LANG"].iter().any(|name| {
-        std::env::var(name)
-            .ok()
-            .is_some_and(|value| value.to_ascii_lowercase().starts_with("bn"))
-    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -202,6 +197,26 @@ struct Migration {
     repaired_schema: bool,
 }
 
+fn add_locale_defaults(table: &mut toml::Table) {
+    if !table.contains_key("interface_language") {
+        let detected = crate::i18n::detect_os_language().to_string();
+        table.insert(
+            "interface_language".to_string(),
+            toml::Value::String(detected),
+        );
+    }
+    let switch_empty = table
+        .get("switch_language_shortcut")
+        .and_then(toml::Value::as_str)
+        .is_none_or(|value| value.trim().is_empty());
+    if switch_empty {
+        table.insert(
+            "switch_language_shortcut".to_string(),
+            toml::Value::String("Ctrl+Alt+L".to_string()),
+        );
+    }
+}
+
 fn migrate(table: &mut toml::Table) -> Result<Migration, ConfigError> {
     table.retain(|key, _| !key.starts_with("overlay"));
     let repaired_schema = !table.contains_key("schema");
@@ -221,10 +236,16 @@ fn migrate(table: &mut toml::Table) -> Result<Migration, ConfigError> {
             if !onboarding {
                 table.insert("autostart".to_string(), toml::Value::Boolean(false));
             }
-            table.insert("schema".to_string(), toml::Value::Integer(2));
+            table.insert("schema".to_string(), toml::Value::Integer(3));
+            add_locale_defaults(table);
             Ok(Migration { repaired_schema })
         }
-        2 => Ok(Migration { repaired_schema }),
+        2 => {
+            add_locale_defaults(table);
+            table.insert("schema".to_string(), toml::Value::Integer(3));
+            Ok(Migration { repaired_schema })
+        }
+        3 => Ok(Migration { repaired_schema }),
         other => Err(ConfigError::Parse(format!(
             "unsupported configuration schema {other}"
         ))),
@@ -352,13 +373,14 @@ mod tests {
     #[test]
     fn defaults_match_plan() {
         let config = Config::default();
-        assert_eq!(config.schema, 2);
+        assert_eq!(config.schema, 3);
         assert!(!config.onboarding_complete);
+        assert_eq!(config.interface_language, "en");
         assert_eq!(config.talk_shortcut, "Ctrl+Alt+Space");
         assert_eq!(config.talk_behavior, TalkBehavior::PushToTalk);
         assert_eq!(config.pause_shortcut, "Ctrl+Alt+P");
         assert_eq!(config.toggle_mic_shortcut, "");
-        assert_eq!(config.switch_language_shortcut, "");
+        assert_eq!(config.switch_language_shortcut, "Ctrl+Alt+L");
         assert_eq!(config.open_settings_shortcut, "");
         assert!(!config.autostart);
         assert!(!config.resume_continuous);
@@ -408,8 +430,10 @@ mod tests {
         .unwrap();
         let outcome = load_from(&path, Platform::Windows);
         assert!(outcome.warning.is_none());
-        assert_eq!(outcome.config.schema, 2);
+        assert_eq!(outcome.config.schema, 3);
         assert!(!outcome.config.autostart);
+        assert_eq!(outcome.config.switch_language_shortcut, "Ctrl+Alt+L");
+        assert!(crate::i18n::language_by_code(&outcome.config.interface_language).is_some());
         assert_eq!(outcome.config.active_language, "bn");
         let serialized = fs::read_to_string(&path).unwrap();
         assert!(serialized.contains("schema = 1"));
@@ -420,7 +444,7 @@ mod tests {
         .unwrap();
         let completed = load_from(&path, Platform::Windows);
         assert!(completed.config.autostart);
-        assert_eq!(completed.config.schema, 2);
+        assert_eq!(completed.config.schema, 3);
         assert_eq!(completed.config.talk_shortcut, "Ctrl+Alt+Space");
     }
 
@@ -486,7 +510,7 @@ mod tests {
         fs::write(&path, "active_language = \"bn\"\n").unwrap();
         let outcome = load_from(&path, Platform::Windows);
         assert_eq!(outcome.config.active_language, "bn");
-        assert_eq!(outcome.config.schema, 2);
+        assert_eq!(outcome.config.schema, 3);
         assert!(outcome.warning.is_some());
         assert!(outcome.preserved_invalid_at.is_none());
     }

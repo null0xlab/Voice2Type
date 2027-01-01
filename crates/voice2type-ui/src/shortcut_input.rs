@@ -60,7 +60,7 @@ pub fn capture_chord(ctx: &Context, platform: voice2type_core::shortcut::Platfor
                     display: if input.modifiers.any() {
                         chord_hint(input.modifiers, platform)
                     } else {
-                        "Press the keys...".to_string()
+                        voice2type_core::i18n::t("Press the keys...").to_string()
                     },
                 };
             }
@@ -72,7 +72,7 @@ pub fn capture_chord(ctx: &Context, platform: voice2type_core::shortcut::Platfor
 fn chord_hint(modifiers: EguiModifiers, platform: voice2type_core::shortcut::Platform) -> String {
     let hint = modifier_display(modifiers, platform);
     if hint.is_empty() {
-        "Press the keys...".to_string()
+        voice2type_core::i18n::t("Press the keys...").to_string()
     } else {
         hint
     }

@@ -1,6 +1,7 @@
 pub mod catalog;
 pub mod config;
 pub mod gate;
+pub mod i18n;
 pub mod insertion;
 pub mod ipc;
 pub mod position;

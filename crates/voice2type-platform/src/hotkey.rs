@@ -1,9 +1,44 @@
+use std::sync::{Mutex, OnceLock};
+
+use crossbeam_channel::{Receiver, Sender, unbounded};
 use global_hotkey::GlobalHotKeyEvent;
 use global_hotkey::hotkey::{Code, HotKey, Modifiers as GlobalModifiers};
 use global_hotkey::{GlobalHotKeyManager, HotKeyState as GlobalState};
 use voice2type_core::shortcut::{Key, NamedKey, Shortcut, ShortcutAction};
 
 use crate::error::PlatformError;
+
+static RAW_EVENTS: OnceLock<(Sender<GlobalHotKeyEvent>, Receiver<GlobalHotKeyEvent>)> =
+    OnceLock::new();
+static WAKE_CONTEXT: OnceLock<Mutex<Option<egui::Context>>> = OnceLock::new();
+
+pub fn install_wake_context(ctx: &egui::Context) {
+    let slot = WAKE_CONTEXT.get_or_init(|| Mutex::new(None));
+    if let Ok(mut guard) = slot.lock() {
+        *guard = Some(ctx.clone());
+    }
+}
+
+fn wake_ui() {
+    if let Some(slot) = WAKE_CONTEXT.get()
+        && let Ok(guard) = slot.lock()
+        && let Some(ctx) = guard.as_ref()
+    {
+        ctx.request_repaint();
+    }
+}
+
+fn raw_events() -> &'static (Sender<GlobalHotKeyEvent>, Receiver<GlobalHotKeyEvent>) {
+    RAW_EVENTS.get_or_init(|| {
+        let channel = unbounded();
+        let sender = channel.0.clone();
+        GlobalHotKeyEvent::set_event_handler(Some(move |event: GlobalHotKeyEvent| {
+            let _ = sender.send(event);
+            wake_ui();
+        }));
+        channel
+    })
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HotkeyState {
@@ -24,6 +59,7 @@ pub struct HotkeyManager {
 
 impl HotkeyManager {
     pub fn new() -> Result<Self, PlatformError> {
+        let _ = raw_events();
         let manager = GlobalHotKeyManager::new()
             .map_err(|error| PlatformError::os("global shortcut manager", error))?;
         Ok(Self {
@@ -99,7 +135,7 @@ impl HotkeyManager {
     }
 
     pub fn drain_events(registrations: &[(ShortcutAction, HotKey)]) -> Option<HotkeyEvent> {
-        let receiver = GlobalHotKeyEvent::receiver();
+        let (_, receiver) = raw_events();
         loop {
             let event = receiver.try_recv().ok()?;
             let Some((action, _)) = registrations

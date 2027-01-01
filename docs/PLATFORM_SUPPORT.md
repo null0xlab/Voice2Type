@@ -1,54 +1,69 @@
 # Platform support
 
-Voice2Type's plan targets Windows, macOS and Linux, including a reduced-capability Wayland mode. The current source tree implements **Windows only**. This page states what is actually present and tested, so users and contributors are not misled by the plan.
+Voice2Type plans to run on Windows, macOS and Linux. The **Windows backend is the only implemented and verified runtime**. macOS and Linux have a partial, unverified platform scaffold, shared clipboard/input/hotkey/autostart modules, CI build-and-package workflows and documentation, but no tested native overlay, target inspection or desktop runtime yet. This page states what actually exists so users and contributors are not misled by the plan.
 
 ## Support matrix
 
 | Platform | Build status | Runtime status | Notes |
 | --- | --- | --- | --- |
-| Windows 11 x86-64 | Builds with `1.95.0-x86_64-pc-windows-gnu` (MSYS2 MinGW-w64) | Implemented; verified by unit tests and CLI/IPC/GUI smoke tests on Windows 11 build 26300 | Full M1/M2 acceptance matrix is still open; see [../IMPLEMENTATION_LOG.md](../IMPLEMENTATION_LOG.md) |
+| Windows 11 x86-64 | Builds with `1.95.0-x86_64-pc-windows-gnu` (MSYS2 MinGW-w64); verified locally | **Implemented and verified** for the checks in [TESTING.md](TESTING.md) and [../IMPLEMENTATION_LOG.md](../IMPLEMENTATION_LOG.md) | Full M1/M2 acceptance matrix and 30-minute audits remain open |
 | Windows 10 x86-64 | Not tested | Not tested | No Windows-10-specific verification has been run |
 | Windows on ARM64 | Not tested | Not implemented or tested | No ARM64 artifacts or verification |
-| macOS arm64 / x86-64 | Not supported by this tree | Not implemented | No AppKit, Accessibility, CoreGraphics, AVFoundation or permission modules exist |
-| Linux X11 | Not supported by this tree | Not implemented | No X11 backend exists |
-| Linux Wayland | Not supported by this tree | Not implemented | No portals, layer-shell host, capability tiers or compositor tests exist |
+| macOS arm64 / x86-64 | Partial scaffold; CI workflow builds, runs gates and packages | **Not a supported runtime; not runtime-verified** | Shared clipboard, enigo injection, global-hotkey, autostart, eframe UI and localization are wired; overlay, Accessibility target/password checks, system watcher and monitor geometry are incomplete or placeholders |
+| Linux X11 | Partial scaffold; CI workflow builds, runs gates and packages `.deb`/`.tar.gz` | **Not a supported runtime; not runtime-verified** | Shared clipboard (clipboard-rs with Wayland feature), enigo injection, global-hotkey, autostart, eframe UI and localization are wired; no X11 overlay, target inspection or system watcher |
+| Linux Wayland | Same partial scaffold as Linux | **Not a supported runtime; not runtime-verified** | No portals, layer-shell overlay host, capability tiers or compositor tests exist |
 
-Non-Windows targets are not expected to compile from this tree. `voice2type-platform/src/lib.rs` exports Windows-only APIs only under `cfg(target_os = "windows")`, and `voice2type-app` references those APIs unconditionally. Adding a platform means implementing a backend and the target-specific wiring, not just changing a flag.
+The macOS and Linux code paths have not been run on those operating systems by the maintainers. Their CI workflows compile, lint, test and package the workspace to keep the porting boundary honest; a green build there is not a claim that dictation, overlay or target checks work.
 
 ## Windows backend scope
 
 | Feature | Implementation state | Verification state |
 | --- | --- | --- |
-| One-off dictation from Talk shortcut or mic click | Implemented in controller, audio, ASR worker and injector | Unit-tested state machine; live end-to-end dictation into third-party apps not yet scripted |
-| Continuous listening with phrase sessions, pre-roll and phrase separator | Implemented in controller and `ContinuousMachine` | Unit-tested state machine; full edge-case matrix (device loss, focus changes, user pause across lock/sleep) not yet scripted |
-| Floating circular microphone, live bubble, right-click menu and language submenu | Implemented as a native layered Win32 overlay host | M0 probe verified no-activate/focus preservation, click-through, menu, language callback and drag (80 px) at 1.5 DPI; full app focus-spy and visual review still open |
-| Tray icon, state icons and tray menu | Implemented with `tray-icon` | Launch, menu event bridge and quit path exercised by smoke tests; visual state matrix not fully verified |
+| One-off dictation from Talk shortcut or mic click | Implemented in controller, audio, ASR worker and injector | Unit-tested state machine; live end-to-end dictation into third-party apps not scripted |
+| Continuous listening with phrase sessions, pre-roll and phrase separator | Implemented in controller and `ContinuousMachine` | Unit-tested state machine; full edge-case matrix (device loss, focus changes, user pause across lock/sleep) not scripted |
+| Floating circular microphone, live bubble, right-click menu and language submenu | Native layered Win32 overlay host with 20 fps animation, hidden-idle blocking and a reused scratch buffer | M0 probe verified no-activate/focus preservation, click-through, menu, language callback and drag (80 px) at 1.5 DPI; current design refreshed and hidden-idle CPU measured in the benchmark record |
+| Tray icon, state icons and tray menu | Implemented with `tray-icon`; localized labels, active speech language in tooltip and menu | Launch, menu event bridge and quit path exercised by smoke tests; full visual state matrix not exhaustively reviewed |
 | Hidden-microphone mode with tray-only indicator | Implemented; continuous enable is refused without a live indicator | Unit/state logic present; manual acceptance not scripted |
-| Global shortcuts for Talk, Pause/Resume, Toggle mic, Next language, Open settings | Implemented with `global-hotkey`; recorder, disable, reset and conflict handling in UI | M0 hotkey probe verified registration, duplicate conflict, press/release; real conflicting third-party apps not exhaustively tested |
-| Clipboard snapshot/restore and paste insertion | Implemented in `voice2type-platform/src/windows` | M0 probe verified Bengali clipboard paste, English direct Unicode and English clipboard paste into a probe Edit control; full app insertion into real editors/browsers/terminals not yet scripted |
+| Global shortcuts for Talk, Pause/Resume, Toggle mic, Switch language, Open settings | Implemented with `global-hotkey`; recorder, disable, reset and conflict handling in UI; Switch language defaults to `Ctrl+Alt+L` and works while the mic is listening | M0 hotkey probe verified registration, duplicate conflict, press/release; language-switch shortcut exercised by unit tests and live controller path; conflicting third-party apps not exhaustively tested |
+| Clipboard snapshot/restore and paste insertion | Implemented in `voice2type-platform/src/windows` | M0 probe verified Bengali clipboard paste, English direct Unicode and English clipboard paste into a probe Edit control; full app insertion into real editors/browsers/terminals not scripted |
 | Direct Unicode typing | Implemented via `KEYEVENTF_UNICODE` | M0 probe verified English direct insertion; fallback and failure paths unit-tested |
 | Target capture, focus recheck, elevated-target block | Implemented with Win32 and UI Automation | Core rules unit-tested; real-app behavior only partly probed |
-| Password-field detection and automatic pause | Implemented via UI Automation polling plus WTS/power watcher | Logic present; live behavior across applications not yet scripted |
-| Autostart | Implemented with `auto-launch`; `--autostart` and `--autostart-status` | Status command and `--autostart` resident launch smoke-tested; sign-in behavior across actual Windows logon not tested here |
-| Language-pack catalog, downloads, checksum verification, resume/cancel/remove/import | Implemented in `voice2type-asr` and download worker | Store/download unit tests with synthetic HTTP servers; no live Hugging Face download was performed in this session |
-| Onboarding and four-tab Settings | Implemented with egui; bundled Noto Sans Bengali font; light/dark palette from system theme | First-run completion, settings window presence, title and IPC open/close smoke-tested; visual inspection against planned golden images not done |
+| Password-field detection and automatic pause | Implemented via UI Automation polling plus WTS/power watcher | Logic present; live behavior across applications not scripted |
+| Autostart | Implemented with `auto-launch`; `--autostart` and `--autostart-status` | Status command and `--autostart` resident launch smoke-tested; sign-in behavior across actual Windows logon not tested |
+| Language-pack catalog, downloads, checksum verification, resume/cancel/remove/import | Implemented in `voice2type-asr` and download worker | Store/download unit tests with synthetic HTTP servers; live Hugging Face download not performed in the verification session |
+| Onboarding and five-tab Settings | Implemented with egui; Aegean light/dark palette, Calliope lyre icons, runtime system fonts, 249 interface languages, RTL layout and local validation | First-run completion, settings window presence, naming, IPC open/close, localization validation and theme/script shaping tests performed; full screenshot-by-screenshot visual review not done |
+| Interface localization | 244 English keys across 249 locales embedded at build time; tray, overlay, setup, settings, controller messages, errors and the 60-language NSIS installer use catalogs | `python tools/i18n/i18n.py validate` passes with placeholder checks; machine translations need native-speaker review for quality |
+| Installer | NSIS 3 per-user installer with 60 languages, Start Menu shortcut, optional desktop shortcut, uninstaller and no bundled models | Built locally (7.83 MB, 8,212,711 bytes), silent install/launch/diagnose/quit/uninstall verified; unsigned |
 | Single-instance lock and CLI command forwarding | Implemented | CLI and IPC smoke-tested on debug and release builds |
 | No console window in release builds | Implemented with `windows_subsystem = "windows"` and parent-console attach for CLI output | Release PE header verified as Windows GUI subsystem (2); CLI output verified with redirected stdout/stderr |
-| Bounded operational log without audio/transcripts | Implemented at 1 MiB rotation | No dedicated logging test; log call sites reviewed for the privacy behavior described in [PRIVACY.md](PRIVACY.md) |
+| Bounded operational log without audio/transcripts | Implemented at 1 MiB rotation | No dedicated logging test; log call sites reviewed for privacy behavior |
 
 ## Windows known limitations and caveats
 
-- **Microphone stream discontinuities.** Some Windows capture drivers, including Intel Smart Sound Technology, flag the first WASAPI packet or packets around another application opening the microphone with `AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY`. `cpal` reports this as a non-fatal `Xrun`; Voice2Type keeps listening when it receives recoverable notifications and closes the capture stream on a real stream failure. See `IMPLEMENTATION_LOG.md` for the measured evidence.
+- **Microphone stream discontinuities.** Some Windows capture drivers, including Intel Smart Sound Technology, flag the first WASAPI packet or packets with `AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY`. `cpal` reports this as a non-fatal `Xrun`; Voice2Type ignores recoverable notifications and closes the capture stream on a real failure.
 - **Elevation boundary.** Voice2Type blocks insertion into a target running as administrator when Voice2Type itself is not elevated. Running Voice2Type elevated to type into elevated apps has not been validated.
-- **Unverified model downloads.** Live downloads from Hugging Face, cancel/resume across a process restart, corrupt-payload rejection against the real server and long offline periods have not been exercised in this session. The download code is covered by unit tests only.
-- **Release packaging.** No installer, MSI, portable ZIP, signing, SBOM or release artifact exists yet. The release executable was built locally with the GNU toolchain and smoke-tested; it is not a distributable package.
+- **Unverified live model downloads.** Live downloads from Hugging Face, cancel/resume across a process restart, corrupt-payload rejection against the real server and long offline periods have not been exercised in this session. The download code is covered by unit tests only.
+- **Installer signing and distribution.** The NSIS installer is unsigned, so Windows SmartScreen may warn. There is no published GitHub Release, MSI, upgrade test or code-signing certificate yet; Actions artifacts are the current distribution channel.
+- **Translation quality.** Interface translations are machine-generated at development time. Native-speaker corrections are welcome and documented in [LOCALIZATION.md](LOCALIZATION.md).
 - **Toolchain.** The verified build uses `x86_64-pc-windows-gnu` because the verification machine had no MSVC build tools. MSVC builds are not verified.
 - **Runtime profile data.** The test profile at `%APPDATA%\voice2type\Voice2Type\` is local runtime data and is not part of the repository.
 
+## Non-Windows scaffold status
+
+For macOS and Linux the workspace currently provides:
+
+- Shared `voice2type-core`, `voice2type-asr`, `voice2type-ui` and app controller/UI code.
+- `voice2type-platform/src/autostart.rs` via `auto-launch`.
+- `voice2type-platform/src/inject.rs` shared insertion orchestration.
+- `voice2type-platform/src/linux/` and `src/macos/`: clipboard snapshot through `clipboard-rs`, text/paste injection through `enigo` (Cmd+V on macOS, Ctrl+V on Linux), target capture returning `Unknown`/unavailable, a no-op system watcher, a single 1920x1080 fallback monitor, and an overlay spawn that returns an error so the app falls back to tray-only.
+- Packaging scripts under `packaging/linux` and `packaging/macos` and workflows `.github/workflows/linux.yml` and `macos.yml`.
+
+Not yet implemented on macOS/Linux: non-activating floating overlay host, accessibility target and focus inspection, password-field detection, lock/suspend/device notifications, real monitor/work-area enumeration, held-modifier inspection, Wayland portals/layer-shell tiers, runtime testing and signing/notarization.
+
 ## Future platform work
 
-- **M3 (macOS and Linux X11):** needs native backends for global shortcuts, text injection and clipboard, overlay and tray, accessibility/target checks, password-field detection, autostart, and packaging. None of that code exists.
-- **M4 (Linux Wayland):** needs a capability-tier design, portals, layer-shell or overlay strategy, compositor keybinding integration via `voice2type --action talk|pause|toggle-mic|next-language|settings`, and documented limits for password-field detection and focus checks. The CLI forwarding command surface exists, but no Wayland host or compositor test exists.
-- **M5 (release hardening):** packaging, signing, upgrade/uninstall tests, SBOM, complete benchmarks and user documentation. Not started.
+- **macOS:** AppKit status item and non-activating overlay panel, Accessibility API target/password checks, CGEvent modifier inspection, display enumeration, permission flow, universal packaging and notarization.
+- **Linux X11 / Wayland:** X11 overlay/target inspection and Wayland capability tiers via portals and layer-shell where the compositor supports it; compositor keybinding integration via `voice2type --action talk|pause|toggle-mic|next-language|settings`; documented limits for password detection and focus checks.
+- **Windows release hardening:** code signing, MSI or portable ZIP if needed, upgrade/uninstall matrix on clean machines, SBOM and complete acceptance/performance matrices.
 
 If you want to contribute a platform backend, open an issue first so the abstraction boundary and scope can be agreed; see [../CONTRIBUTING.md](../CONTRIBUTING.md).

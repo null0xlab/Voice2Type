@@ -1,6 +1,12 @@
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
 use egui::{
-    Color32, Context, CornerRadius, FontFamily, FontId, Stroke, TextStyle, ThemePreference,
+    Color32, Context, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, RichText,
+    Stroke, TextStyle, ThemePreference,
 };
+
+use voice2type_core::i18n;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MicState {
@@ -20,24 +26,18 @@ impl MicState {
         MicState::Error,
     ];
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Idle => "Idle",
-            Self::Listening => "Listening",
-            Self::Processing => "Processing",
-            Self::Paused => "Paused",
-            Self::Error => "Error",
+            Self::Idle => i18n::t("Idle"),
+            Self::Listening => i18n::t("Listening"),
+            Self::Processing => i18n::t("Processing"),
+            Self::Paused => i18n::t("Paused"),
+            Self::Error => i18n::t("Error"),
         }
     }
 
-    pub const fn tray_tooltip(self) -> &'static str {
-        match self {
-            Self::Idle => "Voice2Type - Idle",
-            Self::Listening => "Voice2Type - Listening",
-            Self::Processing => "Voice2Type - Processing",
-            Self::Paused => "Voice2Type - Paused",
-            Self::Error => "Voice2Type - Error",
-        }
+    pub fn tray_tooltip(self) -> String {
+        i18n::tf("Voice2Type - {state}", &[("state", self.label())])
     }
 
     pub fn color(self, palette: &Palette) -> Color32 {
@@ -54,6 +54,7 @@ impl MicState {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Palette {
     pub dark: bool,
+    pub background: Color32,
     pub surface: Color32,
     pub surface_raised: Color32,
     pub surface_sunken: Color32,
@@ -62,9 +63,11 @@ pub struct Palette {
     pub text: Color32,
     pub text_muted: Color32,
     pub text_faint: Color32,
+    pub primary: Color32,
+    pub primary_hover: Color32,
+    pub on_primary: Color32,
     pub accent: Color32,
-    pub accent_hover: Color32,
-    pub on_accent: Color32,
+    pub accent_soft: Color32,
     pub danger: Color32,
     pub success: Color32,
     pub warning: Color32,
@@ -84,63 +87,73 @@ pub struct Palette {
 
 pub const LIGHT: Palette = Palette {
     dark: false,
-    surface: Color32::from_rgb(247, 248, 250),
+    background: Color32::from_rgb(250, 248, 244),
+    surface: Color32::from_rgb(255, 255, 255),
     surface_raised: Color32::from_rgb(255, 255, 255),
-    surface_sunken: Color32::from_rgb(238, 240, 244),
-    border: Color32::from_rgb(216, 220, 227),
-    border_strong: Color32::from_rgb(180, 187, 198),
-    text: Color32::from_rgb(22, 24, 29),
-    text_muted: Color32::from_rgb(84, 94, 108),
-    text_faint: Color32::from_rgb(125, 135, 150),
-    accent: Color32::from_rgb(37, 99, 235),
-    accent_hover: Color32::from_rgb(29, 78, 216),
-    on_accent: Color32::from_rgb(255, 255, 255),
-    danger: Color32::from_rgb(185, 28, 28),
-    success: Color32::from_rgb(21, 128, 61),
-    warning: Color32::from_rgb(146, 64, 14),
-    state_idle: Color32::from_rgb(96, 106, 120),
-    state_active: Color32::from_rgb(37, 99, 235),
-    state_processing: Color32::from_rgb(71, 85, 105),
-    state_paused: Color32::from_rgb(180, 83, 9),
-    state_error: Color32::from_rgb(220, 38, 38),
+    surface_sunken: Color32::from_rgb(242, 238, 231),
+    border: Color32::from_rgb(228, 222, 212),
+    border_strong: Color32::from_rgb(198, 190, 176),
+    text: Color32::from_rgb(28, 27, 26),
+    text_muted: Color32::from_rgb(107, 103, 96),
+    text_faint: Color32::from_rgb(112, 107, 99),
+    primary: Color32::from_rgb(31, 78, 95),
+    primary_hover: Color32::from_rgb(24, 62, 77),
+    on_primary: Color32::from_rgb(255, 255, 255),
+    accent: Color32::from_rgb(176, 141, 87),
+    accent_soft: Color32::from_rgb(244, 237, 225),
+    danger: Color32::from_rgb(185, 62, 52),
+    success: Color32::from_rgb(45, 107, 80),
+    warning: Color32::from_rgb(143, 90, 24),
+    state_idle: Color32::from_rgb(107, 103, 96),
+    state_active: Color32::from_rgb(31, 78, 95),
+    state_processing: Color32::from_rgb(31, 78, 95),
+    state_paused: Color32::from_rgb(224, 144, 47),
+    state_error: Color32::from_rgb(194, 72, 61),
     glyph: Color32::from_rgb(255, 255, 255),
-    bubble_bg: Color32::from_rgb(28, 32, 40),
-    bubble_border: Color32::from_rgb(52, 58, 70),
-    bubble_text: Color32::from_rgb(245, 247, 250),
+    bubble_bg: Color32::from_rgb(28, 27, 26),
+    bubble_border: Color32::from_rgb(64, 61, 56),
+    bubble_text: Color32::from_rgb(250, 248, 244),
     menu_bg: Color32::from_rgb(255, 255, 255),
-    menu_hover: Color32::from_rgb(233, 239, 252),
-    shadow: Color32::from_rgb(15, 20, 30),
+    menu_hover: Color32::from_rgb(236, 242, 242),
+    shadow: Color32::from_rgb(28, 27, 26),
 };
 
 pub const DARK: Palette = Palette {
     dark: true,
-    surface: Color32::from_rgb(22, 24, 29),
-    surface_raised: Color32::from_rgb(32, 35, 42),
-    surface_sunken: Color32::from_rgb(16, 18, 22),
-    border: Color32::from_rgb(52, 58, 70),
-    border_strong: Color32::from_rgb(82, 90, 106),
-    text: Color32::from_rgb(241, 243, 245),
-    text_muted: Color32::from_rgb(168, 177, 190),
-    text_faint: Color32::from_rgb(128, 138, 152),
-    accent: Color32::from_rgb(96, 165, 250),
-    accent_hover: Color32::from_rgb(59, 130, 246),
-    on_accent: Color32::from_rgb(12, 20, 36),
-    danger: Color32::from_rgb(248, 113, 113),
-    success: Color32::from_rgb(74, 222, 128),
-    warning: Color32::from_rgb(251, 191, 36),
-    state_idle: Color32::from_rgb(110, 120, 136),
-    state_active: Color32::from_rgb(59, 130, 246),
-    state_processing: Color32::from_rgb(100, 112, 130),
-    state_paused: Color32::from_rgb(217, 119, 6),
-    state_error: Color32::from_rgb(239, 68, 68),
+    background: Color32::from_rgb(20, 21, 23),
+    surface: Color32::from_rgb(29, 31, 34),
+    surface_raised: Color32::from_rgb(37, 40, 44),
+    surface_sunken: Color32::from_rgb(14, 15, 17),
+    border: Color32::from_rgb(48, 52, 58),
+    border_strong: Color32::from_rgb(74, 80, 88),
+    text: Color32::from_rgb(242, 239, 233),
+    text_muted: Color32::from_rgb(165, 162, 155),
+    text_faint: Color32::from_rgb(148, 145, 138),
+    primary: Color32::from_rgb(111, 179, 196),
+    primary_hover: Color32::from_rgb(135, 198, 213),
+    on_primary: Color32::from_rgb(12, 26, 32),
+    accent: Color32::from_rgb(207, 169, 110),
+    accent_soft: Color32::from_rgb(55, 47, 35),
+    danger: Color32::from_rgb(240, 139, 128),
+    success: Color32::from_rgb(124, 196, 160),
+    warning: Color32::from_rgb(227, 173, 92),
+    state_idle: Color32::from_rgb(165, 162, 155),
+    state_active: Color32::from_rgb(111, 179, 196),
+    state_processing: Color32::from_rgb(111, 179, 196),
+    state_paused: Color32::from_rgb(224, 144, 47),
+    state_error: Color32::from_rgb(194, 72, 61),
     glyph: Color32::from_rgb(255, 255, 255),
-    bubble_bg: Color32::from_rgb(36, 40, 49),
-    bubble_border: Color32::from_rgb(64, 71, 86),
-    bubble_text: Color32::from_rgb(245, 247, 250),
-    menu_bg: Color32::from_rgb(32, 35, 42),
-    menu_hover: Color32::from_rgb(47, 58, 82),
+    bubble_bg: Color32::from_rgb(37, 40, 44),
+    bubble_border: Color32::from_rgb(74, 80, 88),
+    bubble_text: Color32::from_rgb(242, 239, 233),
+    menu_bg: Color32::from_rgb(37, 40, 44),
+    menu_hover: Color32::from_rgb(45, 60, 65),
     shadow: Color32::from_rgb(0, 0, 0),
 };
+
+pub const RADIUS_SMALL: u8 = 6;
+pub const RADIUS_CONTROL: u8 = 8;
+pub const RADIUS_CARD: u8 = 12;
 
 impl Palette {
     pub const fn for_mode(dark: bool) -> Self {
@@ -150,26 +163,381 @@ impl Palette {
     pub fn muted_on_raised(&self) -> Color32 {
         self.text_muted
     }
+
+    pub fn glyph_on(&self, state: MicState) -> Color32 {
+        match state {
+            MicState::Paused => {
+                if self.dark {
+                    DARK.background
+                } else {
+                    LIGHT.text
+                }
+            }
+            MicState::Idle | MicState::Processing | MicState::Listening if self.dark => {
+                DARK.background
+            }
+            _ => self.glyph,
+        }
+    }
+
+    pub fn card_frame(&self) -> egui::Frame {
+        egui::Frame::new()
+            .fill(self.surface_raised)
+            .stroke(Stroke::new(1.0, self.border))
+            .corner_radius(CornerRadius::same(RADIUS_CARD))
+            .inner_margin(egui::Margin::same(16))
+    }
+
+    pub fn inset_frame(&self) -> egui::Frame {
+        egui::Frame::new()
+            .fill(self.surface_sunken)
+            .corner_radius(CornerRadius::same(RADIUS_CONTROL))
+            .inner_margin(egui::Margin::same(12))
+    }
 }
 
-pub const BENGALI_FONT_NAME: &str = "NotoSansBengali";
-pub const BENGALI_FONT_BYTES: &[u8] =
-    include_bytes!("../../../assets/fonts/NotoSansBengali-Regular.ttf");
+struct FontCandidate {
+    key: &'static str,
+    names: &'static [&'static str],
+    index: u32,
+    primary: bool,
+    tag: &'static str,
+}
 
-pub fn install_fonts(ctx: &Context) {
-    let mut fonts = egui::FontDefinitions::default();
-    fonts.font_data.insert(
-        BENGALI_FONT_NAME.to_string(),
-        std::sync::Arc::new(egui::FontData::from_static(BENGALI_FONT_BYTES)),
-    );
-    for family in [FontFamily::Proportional, FontFamily::Monospace] {
+const FONT_CANDIDATES: &[FontCandidate] = &[
+    FontCandidate {
+        key: "ui_primary",
+        names: &[
+            "segoeui.ttf",
+            "SFNS.ttf",
+            "DejaVuSans.ttf",
+            "LiberationSans-Regular.ttf",
+            "NotoSans-Regular.ttf",
+        ],
+        index: 0,
+        primary: true,
+        tag: "primary",
+    },
+    FontCandidate {
+        key: "indic",
+        names: &[
+            "Nirmala.ttc",
+            "NotoSansBengali-Regular.ttf",
+            "NotoSansDevanagari-Regular.ttf",
+            "Kohinoor.ttc",
+            "Lohit-Bengali.ttf",
+        ],
+        index: 0,
+        primary: false,
+        tag: "indic",
+    },
+    FontCandidate {
+        key: "arabic",
+        names: &[
+            "NotoSansArabic-Regular.ttf",
+            "GeezaPro.ttf",
+            "DejaVuSans.ttf",
+        ],
+        index: 0,
+        primary: false,
+        tag: "arabic",
+    },
+    FontCandidate {
+        key: "hebrew",
+        names: &["NotoSansHebrew-Regular.ttf", "DejaVuSans.ttf"],
+        index: 0,
+        primary: false,
+        tag: "hebrew",
+    },
+    FontCandidate {
+        key: "armenian",
+        names: &["NotoSansArmenian-Regular.ttf", "Mshtakan.ttc"],
+        index: 0,
+        primary: false,
+        tag: "armenian",
+    },
+    FontCandidate {
+        key: "georgian",
+        names: &["NotoSansGeorgian-Regular.ttf", "NotoSans-Regular.ttf"],
+        index: 0,
+        primary: false,
+        tag: "georgian",
+    },
+    FontCandidate {
+        key: "southeast",
+        names: &[
+            "LeelawUI.ttf",
+            "LeelUIsl.ttf",
+            "Thonburi.ttc",
+            "NotoSansThai-Regular.ttf",
+        ],
+        index: 0,
+        primary: false,
+        tag: "thai",
+    },
+    FontCandidate {
+        key: "khmer",
+        names: &["KhmerUI.ttf", "NotoSansKhmer-Regular.ttf", "KhmerUIb.ttf"],
+        index: 0,
+        primary: false,
+        tag: "khmer",
+    },
+    FontCandidate {
+        key: "lao",
+        names: &["LaoUI.ttf", "NotoSansLao-Regular.ttf", "LaoUib.ttf"],
+        index: 0,
+        primary: false,
+        tag: "lao",
+    },
+    FontCandidate {
+        key: "myanmar",
+        names: &[
+            "Myanmar.ttf",
+            "MyanmarUI.ttf",
+            "NotoSansMyanmar-Regular.ttf",
+        ],
+        index: 0,
+        primary: false,
+        tag: "myanmar",
+    },
+    FontCandidate {
+        key: "african",
+        names: &["Ebrima.ttf", "NotoSans-Regular.ttf"],
+        index: 0,
+        primary: false,
+        tag: "ethiopic",
+    },
+    FontCandidate {
+        key: "north_america",
+        names: &["Gadugi.ttf", "NotoSansCanadianAboriginal-Regular.otf"],
+        index: 0,
+        primary: false,
+        tag: "cherokee",
+    },
+    FontCandidate {
+        key: "chinese",
+        names: &[
+            "msyh.ttc",
+            "msyh.ttf",
+            "PingFang.ttc",
+            "NotoSansCJK-Regular.ttc",
+            "NotoSansSC-Regular.otf",
+            "wqy-zenhei.ttc",
+        ],
+        index: 0,
+        primary: false,
+        tag: "zh",
+    },
+    FontCandidate {
+        key: "japanese",
+        names: &[
+            "YuGothR.ttc",
+            "Hiragino Sans GB.ttc",
+            "NotoSansCJK-Regular.ttc",
+            "NotoSansJP-Regular.otf",
+        ],
+        index: 0,
+        primary: false,
+        tag: "ja",
+    },
+    FontCandidate {
+        key: "korean",
+        names: &[
+            "malgun.ttf",
+            "AppleSDGothicNeo.ttc",
+            "NotoSansCJK-Regular.ttc",
+            "NotoSansKR-Regular.otf",
+        ],
+        index: 0,
+        primary: false,
+        tag: "ko",
+    },
+    FontCandidate {
+        key: "emoji",
+        names: &["seguiemj.ttf", "AppleColorEmoji.ttc", "NotoColorEmoji.ttf"],
+        index: 0,
+        primary: false,
+        tag: "emoji",
+    },
+];
+
+fn font_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    #[cfg(target_os = "windows")]
+    {
+        let windir = std::env::var_os("WINDIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("C:\\Windows"));
+        dirs.push(windir.join("Fonts"));
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            dirs.push(PathBuf::from(local).join("Microsoft\\Windows\\Fonts"));
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        dirs.push(PathBuf::from("/System/Library/Fonts"));
+        dirs.push(PathBuf::from("/System/Library/Fonts/Supplemental"));
+        dirs.push(PathBuf::from("/Library/Fonts"));
+        if let Some(home) = std::env::var_os("HOME") {
+            dirs.push(PathBuf::from(home).join("Library/Fonts"));
+        }
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        dirs.push(PathBuf::from("/usr/share/fonts"));
+        dirs.push(PathBuf::from("/usr/local/share/fonts"));
+        if let Some(home) = std::env::var_os("HOME") {
+            let home = PathBuf::from(home);
+            dirs.push(home.join(".local/share/fonts"));
+            dirs.push(home.join(".fonts"));
+        }
+    }
+    dirs
+}
+
+fn collect_font_files(dir: &Path, depth: usize, found: &mut Vec<PathBuf>) {
+    if depth > 4 || found.len() > 4000 {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if kind.is_dir() {
+            collect_font_files(&path, depth + 1, found);
+        } else if kind.is_file() {
+            found.push(path);
+        }
+    }
+}
+
+fn find_font(files: &[PathBuf], names: &[&str]) -> Option<PathBuf> {
+    for wanted in names {
+        if let Some(path) = files
+            .iter()
+            .find(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.eq_ignore_ascii_case(wanted))
+            })
+            .cloned()
+        {
+            return Some(path);
+        }
+    }
+    None
+}
+
+fn script_matches(tag: &str, code: &str) -> bool {
+    let base = code.split(['-', '_']).next().unwrap_or(code);
+    match tag {
+        "indic" => matches!(
+            base,
+            "as" | "bn"
+                | "bho"
+                | "brx"
+                | "doi"
+                | "gu"
+                | "hi"
+                | "kn"
+                | "kok"
+                | "ks"
+                | "mai"
+                | "ml"
+                | "mni"
+                | "mr"
+                | "ne"
+                | "or"
+                | "pa"
+                | "sa"
+                | "sat"
+                | "ta"
+                | "te"
+        ),
+        "arabic" => matches!(
+            base,
+            "ar" | "ars" | "ckb" | "dv" | "fa" | "ks" | "ps" | "sd" | "ug" | "ur"
+        ),
+        "hebrew" => matches!(base, "he" | "yi"),
+        "armenian" => base == "hy",
+        "georgian" => base == "ka",
+        "thai" => base == "th",
+        "khmer" => base == "km",
+        "lao" => base == "lo",
+        "myanmar" => base == "my",
+        "ethiopic" => matches!(base, "am" | "ti"),
+        "cherokee" => base == "chr",
+        "zh" => code.starts_with("zh") || matches!(base, "yue"),
+        "ja" => base == "ja",
+        "ko" => base == "ko",
+        _ => false,
+    }
+}
+
+fn needs_tag(tag: &str, ui: &str, speech: &str) -> bool {
+    if tag == "primary" {
+        return true;
+    }
+    script_matches(tag, ui) || script_matches(tag, speech)
+}
+
+pub fn install_fonts_for(ctx: &Context, speech_language: &str) -> usize {
+    let mut fonts = FontDefinitions::default();
+    let ui_code = i18n::ui_language().code;
+    let mut files = Vec::new();
+    for dir in font_dirs() {
+        collect_font_files(&dir, 0, &mut files);
+    }
+    let mut used: HashSet<PathBuf> = HashSet::new();
+    let mut loaded = 0usize;
+    let mut fallback_families = Vec::new();
+    for candidate in FONT_CANDIDATES {
+        if !needs_tag(candidate.tag, ui_code, speech_language) {
+            continue;
+        }
+        let Some(path) = find_font(&files, candidate.names) else {
+            continue;
+        };
+        if !used.insert(path.clone()) {
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        let data = FontData::from_blob(std::sync::Arc::new(bytes), candidate.index);
+        let key = candidate.key.to_string();
         fonts
-            .families
-            .entry(family)
-            .or_default()
-            .push(BENGALI_FONT_NAME.to_string());
+            .font_data
+            .insert(key.clone(), std::sync::Arc::new(data));
+        if candidate.primary {
+            fonts
+                .families
+                .entry(FontFamily::Proportional)
+                .or_default()
+                .insert(0, key);
+        } else {
+            fallback_families.push(key);
+        }
+        loaded += 1;
+    }
+    for family in [FontFamily::Proportional, FontFamily::Monospace] {
+        let list = fonts.families.entry(family).or_default();
+        for key in &fallback_families {
+            if !list.contains(key) {
+                list.push(key.clone());
+            }
+        }
     }
     ctx.set_fonts(fonts);
+    loaded
+}
+
+pub fn install_fonts(ctx: &Context) {
+    let _ = install_fonts_for(ctx, "en");
 }
 
 pub fn apply_palette(ctx: &Context) {
@@ -180,53 +548,53 @@ pub fn apply_palette(ctx: &Context) {
     } else {
         egui::Visuals::light()
     };
-    visuals.panel_fill = palette.surface;
+    visuals.panel_fill = palette.background;
     visuals.window_fill = palette.surface;
     visuals.extreme_bg_color = palette.surface_sunken;
     visuals.faint_bg_color = palette.surface_raised;
     visuals.override_text_color = Some(palette.text);
-    visuals.hyperlink_color = palette.accent;
+    visuals.hyperlink_color = palette.primary;
     visuals.window_stroke = Stroke::new(1.0, palette.border);
-    visuals.window_corner_radius = CornerRadius::same(8);
-    visuals.menu_corner_radius = CornerRadius::same(8);
-    visuals.selection.bg_fill = palette.accent.linear_multiply(0.35);
-    visuals.selection.stroke = Stroke::new(1.0, palette.accent);
+    visuals.window_corner_radius = CornerRadius::same(RADIUS_CARD);
+    visuals.menu_corner_radius = CornerRadius::same(RADIUS_CONTROL);
+    visuals.selection.bg_fill = with_alpha(palette.primary, 0.28);
+    visuals.selection.stroke = Stroke::new(1.0, palette.primary);
     visuals.widgets.noninteractive.bg_fill = palette.surface_raised;
     visuals.widgets.noninteractive.weak_bg_fill = palette.surface_raised;
     visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, palette.border);
     visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, palette.text);
-    visuals.widgets.noninteractive.corner_radius = CornerRadius::same(6);
+    visuals.widgets.noninteractive.corner_radius = CornerRadius::same(RADIUS_CONTROL);
     visuals.widgets.inactive.bg_fill = palette.surface_raised;
     visuals.widgets.inactive.weak_bg_fill = palette.surface_sunken;
     visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, palette.border);
     visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, palette.text);
-    visuals.widgets.inactive.corner_radius = CornerRadius::same(6);
+    visuals.widgets.inactive.corner_radius = CornerRadius::same(RADIUS_CONTROL);
     visuals.widgets.hovered.bg_fill = palette.surface_raised;
     visuals.widgets.hovered.weak_bg_fill = palette.menu_hover;
-    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, palette.accent);
+    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, palette.primary);
     visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, palette.text);
-    visuals.widgets.hovered.corner_radius = CornerRadius::same(6);
-    visuals.widgets.active.bg_fill = palette.accent;
+    visuals.widgets.hovered.corner_radius = CornerRadius::same(RADIUS_CONTROL);
+    visuals.widgets.active.bg_fill = palette.primary;
     visuals.widgets.active.weak_bg_fill = palette.menu_hover;
-    visuals.widgets.active.bg_stroke = Stroke::new(1.0, palette.accent);
-    visuals.widgets.active.fg_stroke = Stroke::new(1.0, palette.on_accent);
-    visuals.widgets.active.corner_radius = CornerRadius::same(6);
+    visuals.widgets.active.bg_stroke = Stroke::new(1.0, palette.primary);
+    visuals.widgets.active.fg_stroke = Stroke::new(1.0, palette.on_primary);
+    visuals.widgets.active.corner_radius = CornerRadius::same(RADIUS_CONTROL);
     visuals.widgets.open.bg_fill = palette.surface_raised;
     visuals.widgets.open.weak_bg_fill = palette.menu_hover;
-    visuals.widgets.open.bg_stroke = Stroke::new(1.0, palette.accent);
+    visuals.widgets.open.bg_stroke = Stroke::new(1.0, palette.primary);
     visuals.widgets.open.fg_stroke = Stroke::new(1.0, palette.text);
-    visuals.widgets.open.corner_radius = CornerRadius::same(6);
+    visuals.widgets.open.corner_radius = CornerRadius::same(RADIUS_CONTROL);
     visuals.slider_trailing_fill = true;
     ctx.set_visuals(visuals);
     ctx.all_styles_mut(|style| {
-        style.spacing.item_spacing = egui::vec2(8.0, 8.0);
-        style.spacing.button_padding = egui::vec2(12.0, 6.0);
-        style.spacing.interact_size = egui::vec2(40.0, 28.0);
+        style.spacing.item_spacing = egui::vec2(10.0, 9.0);
+        style.spacing.button_padding = egui::vec2(14.0, 7.0);
+        style.spacing.interact_size = egui::vec2(40.0, 30.0);
         style.spacing.combo_width = 220.0;
-        style.spacing.scroll.bar_width = 10.0;
+        style.spacing.scroll.bar_width = 8.0;
         style.text_styles.insert(
             TextStyle::Heading,
-            FontId::new(21.0, FontFamily::Proportional),
+            FontId::new(22.0, FontFamily::Proportional),
         );
         style
             .text_styles
@@ -237,31 +605,248 @@ pub fn apply_palette(ctx: &Context) {
         );
         style.text_styles.insert(
             TextStyle::Small,
-            FontId::new(12.0, FontFamily::Proportional),
+            FontId::new(12.5, FontFamily::Proportional),
         );
     });
 }
 
 pub fn init_context(ctx: &Context) {
     ctx.set_theme(ThemePreference::System);
-    install_fonts(ctx);
     apply_palette(ctx);
 }
 
-pub fn heading(text: &str) -> egui::RichText {
-    egui::RichText::new(text).size(19.0).strong()
+pub fn row_ui<R>(
+    ui: &mut egui::Ui,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
+    if i18n::ui_is_rtl() {
+        ui.with_layout(
+            egui::Layout::right_to_left(egui::Align::Center),
+            add_contents,
+        )
+    } else {
+        ui.horizontal(add_contents)
+    }
 }
 
-pub fn section_title(text: &str) -> egui::RichText {
-    egui::RichText::new(text).size(13.0).strong()
+pub fn trailing<R>(
+    ui: &mut egui::Ui,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
+    if i18n::ui_is_rtl() {
+        ui.with_layout(
+            egui::Layout::left_to_right(egui::Align::Center),
+            add_contents,
+        )
+    } else {
+        ui.with_layout(
+            egui::Layout::right_to_left(egui::Align::Center),
+            add_contents,
+        )
+    }
 }
 
-pub fn muted(text: &str) -> egui::RichText {
-    egui::RichText::new(text).size(12.5)
+pub fn body_layout(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
+    if i18n::ui_is_rtl() {
+        ui.with_layout(egui::Layout::top_down(egui::Align::Max), add_contents);
+    } else {
+        add_contents(ui);
+    }
+}
+
+pub fn heading(text: &str) -> RichText {
+    RichText::new(text).size(22.0).strong()
+}
+
+pub fn section_title(text: &str) -> RichText {
+    RichText::new(text).size(13.0).strong()
+}
+
+pub fn muted(text: &str) -> RichText {
+    RichText::new(text).size(12.5)
+}
+
+pub fn primary_button(palette: &Palette, text: &str) -> egui::Button<'static> {
+    egui::Button::new(
+        RichText::new(text.to_string())
+            .size(14.0)
+            .strong()
+            .color(palette.on_primary),
+    )
+    .fill(palette.primary)
+    .stroke(Stroke::NONE)
+}
+
+pub fn secondary_button(text: &str) -> egui::Button<'static> {
+    egui::Button::new(RichText::new(text.to_string()).size(14.0))
 }
 
 pub fn with_alpha(color: Color32, alpha: f32) -> Color32 {
     let alpha = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
     let a = (alpha as u32 * color.a() as u32) / 255;
     Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), a as u8)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn aegean_tokens_match_brand_specification() {
+        assert_eq!(LIGHT.background, Color32::from_rgb(0xFA, 0xF8, 0xF4));
+        assert_eq!(LIGHT.surface, Color32::from_rgb(0xFF, 0xFF, 0xFF));
+        assert_eq!(LIGHT.text, Color32::from_rgb(0x1C, 0x1B, 0x1A));
+        assert_eq!(LIGHT.text_muted, Color32::from_rgb(0x6B, 0x67, 0x60));
+        assert_eq!(LIGHT.primary, Color32::from_rgb(0x1F, 0x4E, 0x5F));
+        assert_eq!(LIGHT.accent, Color32::from_rgb(0xB0, 0x8D, 0x57));
+        assert_eq!(LIGHT.state_paused, Color32::from_rgb(0xE0, 0x90, 0x2F));
+        assert_eq!(LIGHT.state_error, Color32::from_rgb(0xC2, 0x48, 0x3D));
+        assert_eq!(DARK.background, Color32::from_rgb(0x14, 0x15, 0x17));
+        assert_eq!(DARK.surface, Color32::from_rgb(0x1D, 0x1F, 0x22));
+        assert_eq!(DARK.text, Color32::from_rgb(0xF2, 0xEF, 0xE9));
+        assert_eq!(DARK.text_muted, Color32::from_rgb(0xA5, 0xA2, 0x9B));
+        assert_eq!(DARK.primary, Color32::from_rgb(0x6F, 0xB3, 0xC4));
+        assert_eq!(DARK.accent, Color32::from_rgb(0xCF, 0xA9, 0x6E));
+        assert_eq!(DARK.state_paused, Color32::from_rgb(0xE0, 0x90, 0x2F));
+        assert_eq!(DARK.state_error, Color32::from_rgb(0xC2, 0x48, 0x3D));
+    }
+
+    fn luminance(color: Color32) -> f32 {
+        let channel = |value: u8| {
+            let c = value as f32 / 255.0;
+            if c <= 0.03928 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * channel(color.r()) + 0.7152 * channel(color.g()) + 0.0722 * channel(color.b())
+    }
+
+    fn contrast(first: Color32, second: Color32) -> f32 {
+        let a = luminance(first);
+        let b = luminance(second);
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    #[test]
+    fn text_pairs_meet_wcag_aa() {
+        for palette in [LIGHT, DARK] {
+            for (label, foreground, background) in [
+                ("text/surface", palette.text, palette.surface),
+                ("text/background", palette.text, palette.background),
+                ("muted/surface", palette.text_muted, palette.surface),
+                ("muted/background", palette.text_muted, palette.background),
+                ("on_primary/primary", palette.on_primary, palette.primary),
+            ] {
+                let ratio = contrast(foreground, background);
+                assert!(
+                    ratio >= 4.5,
+                    "{label} contrast {ratio:.2} in dark={}",
+                    palette.dark
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn state_glyphs_meet_wcag_aa_on_every_state_color() {
+        for palette in [LIGHT, DARK] {
+            for state in MicState::ALL {
+                let ratio = contrast(palette.glyph_on(state), state.color(&palette));
+                assert!(
+                    ratio >= 4.5,
+                    "{state:?} glyph contrast {ratio:.2} in dark={}",
+                    palette.dark
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn state_colors_differ_between_idle_listening_paused_and_error() {
+        for palette in [LIGHT, DARK] {
+            let colors: HashSet<[u8; 4]> = [
+                MicState::Idle,
+                MicState::Listening,
+                MicState::Paused,
+                MicState::Error,
+            ]
+            .iter()
+            .map(|state| state.color(&palette).to_array())
+            .collect();
+            assert_eq!(colors.len(), 4);
+        }
+    }
+
+    #[test]
+    fn complex_scripts_shape_with_system_fonts() {
+        let layout = |ctx: &Context, text: &str| {
+            ctx.fonts_mut(|fonts| {
+                fonts.layout_no_wrap(text.to_string(), FontId::proportional(28.0), Color32::BLACK)
+            })
+        };
+        let placed = |galley: &egui::Galley| -> usize {
+            galley.rows[0]
+                .glyphs
+                .iter()
+                .filter(|glyph| glyph.advance_width > 0.0)
+                .count()
+        };
+        let ctx = Context::default();
+        apply_palette(&ctx);
+        let loaded_bn = install_fonts_for(&ctx, "bn");
+        if loaded_bn > 0 {
+            let bengali = layout(&ctx, "\u{995}\u{9cd}\u{9b7}");
+            assert!(
+                placed(&bengali) < 3,
+                "Bengali conjunct did not shape: {} glyphs",
+                placed(&bengali)
+            );
+            let devanagari = layout(&ctx, "\u{936}\u{94d}\u{930}\u{940}");
+            assert!(
+                placed(&devanagari) < 4,
+                "Devanagari conjunct did not shape: {} glyphs",
+                placed(&devanagari)
+            );
+        }
+        let ctx = Context::default();
+        apply_palette(&ctx);
+        let loaded_ar = install_fonts_for(&ctx, "ar");
+        if loaded_ar > 0 {
+            let arabic = layout(&ctx, "\u{633}\u{644}\u{627}\u{645}");
+            assert_eq!(placed(&arabic), 4, "Arabic glyph run count changed");
+            let joined = layout(&ctx, "\u{644}\u{627}");
+            assert!(placed(&joined) <= 2, "Arabic lam-alef did not shape");
+        }
+        let bidi_has_rtl =
+            voice2type_core::i18n::language_by_code("ar").is_some_and(|language| language.rtl);
+        assert!(bidi_has_rtl);
+    }
+
+    #[test]
+    fn arabic_word_is_placed_in_visual_rtl_order() {
+        let ctx = Context::default();
+        apply_palette(&ctx);
+        let loaded = install_fonts_for(&ctx, "ar");
+        if loaded == 0 {
+            return;
+        }
+        let galley = ctx.fonts_mut(|fonts| {
+            fonts.layout_no_wrap(
+                "\u{628}\u{627}".to_string(),
+                FontId::proportional(28.0),
+                Color32::BLACK,
+            )
+        });
+        let glyphs = &galley.rows[0].glyphs;
+        let placed: Vec<_> = glyphs
+            .iter()
+            .filter(|glyph| glyph.advance_width > 0.0)
+            .collect();
+        assert_eq!(placed.len(), 2);
+        let order: String = placed.iter().map(|glyph| glyph.chr).collect();
+        assert_eq!(order, "\u{627}\u{628}", "RTL glyph order was {order:?}");
+        assert!(placed[0].pos.x < placed[1].pos.x);
+    }
 }

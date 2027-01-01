@@ -1,0 +1,9 @@
+Install Voice2Type
+Voice2Type will be installed for your user account. No administrator rights are needed.
+Create a desktop shortcut
+Launch Voice2Type
+Uninstall Voice2Type
+Remove Voice2Type from your computer?
+Your settings, logs and downloaded speech models stay in your user profile when you uninstall.
+Voice2Type was installed successfully.
+A running Voice2Type instance will be closed before installation.

@@ -1,0 +1,40 @@
+name: macOS
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.95.0
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Check, lint and test
+        run: |
+          cargo fmt --all -- --check
+          cargo xtask lint-comments
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace
+      - name: Build macOS package
+        run: bash packaging/macos/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Voice2Type-macOS
+          path: |
+            dist/macos/Voice2Type-*.dmg
+            dist/macos/Voice2Type-*.zip
+          if-no-files-found: error

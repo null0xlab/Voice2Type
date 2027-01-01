@@ -1,4 +1,5 @@
 /target/
+/dist/
 /vendor/tinyasr/target/
 **/*.rs.bk
 *.pdb

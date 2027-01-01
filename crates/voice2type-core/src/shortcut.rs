@@ -337,17 +337,23 @@ pub enum ShortcutError {
 impl ShortcutError {
     pub fn message(&self) -> String {
         match self {
-            Self::InvalidChord => "That is not a valid shortcut.".to_string(),
-            Self::ModifierOnly => "A shortcut needs a non-modifier key.".to_string(),
+            Self::InvalidChord => crate::i18n::t("That is not a valid shortcut.").to_string(),
+            Self::ModifierOnly => {
+                crate::i18n::t("A shortcut needs a non-modifier key.").to_string()
+            }
             Self::NeedsModifier => {
-                "A shortcut needs Ctrl, Alt, Shift, Command or Super.".to_string()
+                crate::i18n::t("A shortcut needs Ctrl, Alt, Shift, Command or Super.").to_string()
             }
-            Self::Reserved(reason) => format!("Reserved by the system: {reason}"),
-            Self::Conflict(chord) => {
-                format!("{chord} is already used by another app or reserved by the system")
+            Self::Reserved(reason) => {
+                crate::i18n::tf("Reserved by the system: {reason}", &[("reason", reason)])
             }
+            Self::Conflict(chord) => crate::i18n::tf(
+                "{chord} is already used by another app or reserved by the system",
+                &[("chord", chord)],
+            ),
             Self::DuplicateAction => {
-                "That shortcut is already assigned to another Voice2Type action.".to_string()
+                crate::i18n::t("That shortcut is already assigned to another Voice2Type action.")
+                    .to_string()
             }
         }
     }
@@ -371,13 +377,13 @@ impl ShortcutAction {
         ShortcutAction::OpenSettings,
     ];
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Talk => "Talk",
-            Self::PauseResume => "Pause/Resume continuous listening",
-            Self::ToggleMic => "Show/Hide microphone",
-            Self::SwitchLanguage => "Switch language",
-            Self::OpenSettings => "Open settings",
+            Self::Talk => crate::i18n::t("Talk"),
+            Self::PauseResume => crate::i18n::t("Pause/Resume continuous listening"),
+            Self::ToggleMic => crate::i18n::t("Show/Hide microphone"),
+            Self::SwitchLanguage => crate::i18n::t("Switch language"),
+            Self::OpenSettings => crate::i18n::t("Open settings"),
         }
     }
 
@@ -395,7 +401,8 @@ impl ShortcutAction {
         match self {
             Self::Talk => Shortcut::parse("Ctrl+Alt+Space"),
             Self::PauseResume => Shortcut::parse("Ctrl+Alt+P"),
-            Self::ToggleMic | Self::SwitchLanguage | Self::OpenSettings => None,
+            Self::SwitchLanguage => Shortcut::parse("Ctrl+Alt+L"),
+            Self::ToggleMic | Self::OpenSettings => None,
         }
     }
 
@@ -440,7 +447,7 @@ pub fn default_bindings() -> [ShortcutBinding; 5] {
         ShortcutBinding::enabled(Shortcut::parse("Ctrl+Alt+Space").unwrap()),
         ShortcutBinding::enabled(Shortcut::parse("Ctrl+Alt+P").unwrap()),
         ShortcutBinding::disabled(),
-        ShortcutBinding::disabled(),
+        ShortcutBinding::enabled(Shortcut::parse("Ctrl+Alt+L").unwrap()),
         ShortcutBinding::disabled(),
     ]
 }
@@ -598,7 +605,10 @@ mod tests {
             "Ctrl+Alt+P"
         );
         assert!(!bindings[2].enabled);
-        assert!(!bindings[3].enabled);
+        assert_eq!(
+            bindings[3].active_shortcut().unwrap().canonical(),
+            "Ctrl+Alt+L"
+        );
         assert!(!bindings[4].enabled);
         assert_eq!(
             ShortcutAction::ToggleMic

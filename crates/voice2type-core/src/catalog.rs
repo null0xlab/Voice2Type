@@ -27,15 +27,19 @@ impl Pack {
             .iter()
             .map(|code| language_name(code).unwrap_or(code))
             .collect();
-        format!(
-            "1 pack covers {} {}: {}",
-            self.languages.len(),
-            if self.languages.len() == 1 {
-                "language"
-            } else {
-                "languages"
-            },
-            names.join(", ")
+        let count = self.languages.len().to_string();
+        let word = if self.languages.len() == 1 {
+            crate::i18n::t("language")
+        } else {
+            crate::i18n::t("languages")
+        };
+        crate::i18n::tf(
+            "1 pack covers {count} {word}: {names}",
+            &[
+                ("count", &count),
+                ("word", word),
+                ("names", &names.join(", ")),
+            ],
         )
     }
 

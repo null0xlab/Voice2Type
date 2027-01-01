@@ -139,3 +139,7 @@ pub fn send_paste_ctrl_shift_v() -> Result<(), PlatformError> {
     ];
     send(&inputs)
 }
+
+pub fn send_paste_cmd_v() -> Result<(), PlatformError> {
+    send_paste_ctrl_v()
+}

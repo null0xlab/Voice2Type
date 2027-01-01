@@ -1,0 +1,14 @@
+Language: {label}
+Selected microphone unavailable - using {device_label}
+Model not installed
+Run Voice2Type as administrator or copy manually
+Shortcut modifiers are still held
+Target is running as administrator - copy or run Voice2Type as administrator
+Target is running as administrator - paused
+Focus changed - paused
+Continuous listening stopped
+General
+Shortcuts
+Languages
+Interface
+Appearance

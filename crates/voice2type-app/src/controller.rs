@@ -51,7 +51,9 @@ pub enum StartError {
 impl std::fmt::Display for StartError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::AlreadyRunning => f.write_str("Voice2Type is already running"),
+            Self::AlreadyRunning => {
+                f.write_str(voice2type_core::i18n::t("Voice2Type is already running"))
+            }
             Self::Failed(message) => f.write_str(message),
         }
     }
@@ -326,8 +328,9 @@ impl Controller {
 
     pub fn show_message(&mut self, text: impl Into<String>, error: bool) {
         let now = Instant::now();
+        let text = voice2type_core::i18n::translate_error(&text.into());
         self.message = Some(Transient {
-            text: text.into(),
+            text,
             error,
             expires_at: now + Duration::from_millis(MESSAGE_MS),
         });
@@ -406,27 +409,53 @@ impl Controller {
         self.continuous.enabled()
     }
 
+    pub fn overlay_visible(&self) -> bool {
+        self.overlay_available && self.config.mic_visible
+    }
+
+    pub fn needs_fast_tick(&self) -> bool {
+        self.meter_active
+            || self.startup_resume_pending
+            || self.message.is_some()
+            || self.error_until.is_some()
+            || self.one_off.phase() != OneOffPhase::Idle
+            || matches!(
+                self.continuous.phase(),
+                ContinuousPhase::Arming
+                    | ContinuousPhase::Active
+                    | ContinuousPhase::PhraseCapturing
+                    | ContinuousPhase::PhraseFinalizing
+                    | ContinuousPhase::Inserting
+                    | ContinuousPhase::Paused
+            )
+            || self.rows.values().any(|row| row.is_active())
+    }
+
     pub fn continuous_paused(&self) -> bool {
         self.continuous.phase() == ContinuousPhase::Paused
     }
 
     pub fn continuous_label(&self) -> String {
+        use voice2type_core::i18n::{t, tf, translate_error};
         match self.continuous.phase() {
-            ContinuousPhase::Off => "Off".to_string(),
-            ContinuousPhase::Arming => "Starting...".to_string(),
-            ContinuousPhase::Active => "On - listening".to_string(),
-            ContinuousPhase::PhraseCapturing => "On - listening".to_string(),
-            ContinuousPhase::PhraseFinalizing | ContinuousPhase::Inserting => {
-                "On - processing".to_string()
+            ContinuousPhase::Off => t("Off").to_string(),
+            ContinuousPhase::Arming => t("Starting...").to_string(),
+            ContinuousPhase::Active | ContinuousPhase::PhraseCapturing => {
+                t("On - listening").to_string()
             }
-            ContinuousPhase::Paused => self
-                .continuous
-                .pause_label()
-                .unwrap_or_else(|| "Paused".to_string()),
-            ContinuousPhase::Error => format!(
-                "Error - {}",
-                self.continuous.error().unwrap_or("unknown error")
+            ContinuousPhase::PhraseFinalizing | ContinuousPhase::Inserting => {
+                t("On - processing").to_string()
+            }
+            ContinuousPhase::Paused => translate_error(
+                &self
+                    .continuous
+                    .pause_label()
+                    .unwrap_or_else(|| t("Paused").to_string()),
             ),
+            ContinuousPhase::Error => {
+                let error = translate_error(self.continuous.error().unwrap_or(t("unknown error")));
+                tf("Error - {error}", &[("error", &error)])
+            }
         }
     }
 
@@ -1714,7 +1743,7 @@ impl Controller {
                         "Target is running as administrator - copy or run Voice2Type as administrator"
                             .to_string()
                     } else if let Some(reason) = reason {
-                        format!("Kept as pending - {reason}")
+                        Self::blocked_message(Some(&reason), "Kept as pending")
                     } else {
                         "Kept as pending".to_string()
                     };
@@ -1746,7 +1775,7 @@ impl Controller {
                     {
                         "Target is running as administrator - paused".to_string()
                     } else if let Some(reason) = reason {
-                        format!("{reason} - paused")
+                        Self::blocked_message(Some(&reason), "Insertion failed")
                     } else {
                         "Insertion failed".to_string()
                     };
@@ -1766,7 +1795,7 @@ impl Controller {
                     self.held_at = Some(now);
                 } else if let Some(reason) = reason {
                     let message = Self::blocked_message(Some(&reason), "Kept as pending");
-                    self.show_message(format!("{message} - {reason}"), false);
+                    self.show_message(message, false);
                 } else {
                     self.show_message("Insertion failed", true);
                 }
