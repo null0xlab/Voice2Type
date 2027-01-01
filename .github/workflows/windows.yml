@@ -47,7 +47,7 @@ jobs:
           export PATH="$(cygpath -u "$CARGO_HOME")/bin:/c/Program Files/Git/cmd:$PATH"
           cargo build --release
           mkdir -p dist/windows
-          makensis /V2 packaging/windows/voice2type.nsi
+          MSYS2_ARG_CONV_EXCL='*' makensis /V2 packaging/windows/voice2type.nsi
           ls -l dist/windows/Voice2Type-Setup-*.exe
       - uses: actions/upload-artifact@v4
         with:
