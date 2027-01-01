@@ -30,6 +30,8 @@ jobs:
         with:
           toolchain: 1.95.0-x86_64-pc-windows-gnu
           components: rustfmt, clippy
+      - name: Add Cargo to MSYS2 PATH
+        run: echo "$(cygpath -m "$USERPROFILE")/.cargo/bin" >> "$GITHUB_PATH"
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@v2
         with:
