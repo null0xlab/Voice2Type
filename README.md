@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/logo/png/voice2type-128.png" alt="Voice2Type Calliope lyre logo" width="96">
+<img src="assets/logo/png/voice2type-128.png" alt="Voice2Type logo" width="96">
 
 # Voice2Type
 
@@ -24,10 +24,11 @@ A free, open-source **desktop voice-typing app for Windows** - offline, system-w
 
 - **Truly local dictation.** Speech recognition runs on your machine with TinyASR and downloaded language packs. Audio and transcripts never leave the device, and there is no telemetry, analytics or automatic update check.
 - **Two ways to dictate.** Use **one-off dictation** for a quick sentence, or turn on **continuous listening** for long writing sessions with per-phrase recognition, automatic pre-roll and an optional phrase separator.
-- **A microphone that stays out of your way.** The floating Calliope microphone never steals focus, can be dragged anywhere, remembers its position, shows your active speech language and offers a right-click language menu. Prefer no floating button? Hide it and keep a tray-only indicator.
+- **A microphone that stays out of your way.** The floating microphone never steals focus, can be dragged anywhere, remembers its position, shows your active speech language and offers a right-click language menu. Prefer no floating button? Hide it and keep a tray-only indicator.
 - **Speaks the languages you do.** Choose from 38 TinyASR language packs, download only the ones you need, and switch the dictation language at any time with **Ctrl + Alt + L** - even while the microphone is listening. The floating mic and tray show the active speech language.
 - **An interface in your language.** Pick any of **249 interface languages**, including right-to-left scripts, from a searchable native-name list. Interface translations are embedded in the app, work offline, apply immediately without a restart and fall back to English when a string is missing.
-- **Designed, not assembled.** The Aegean palette, WCAG AA contrast, shape-and-colour microphone states, the original Calliope lyre mark and minimal, cheap motion are shared across the floating mic, tray, onboarding and settings window.
+- **Designed, not assembled.** The Aegean palette, WCAG AA contrast, shape-and-colour microphone states, the official Voice2Type logo and minimal, cheap motion are shared across the floating mic, tray, onboarding and settings window.
+- **Looks right in any light.** Follow the system theme or choose Light or Dark in **Settings → Appearance**; the choice applies instantly through shared colour tokens with WCAG AA contrast.
 - **Small and fast.** Release builds use thin LTO and symbol stripping; the Windows installer is about 8 MB and never bundles speech models. See [Performance and size](#performance-and-size).
 
 ## Quick Start
@@ -45,18 +46,32 @@ All installers are published on [GitHub Releases](https://github.com/null0xlab/V
 
 ### Install on Windows (recommended)
 
-1. Download `Voice2Type-Setup-0.1.0.exe` from the [Releases](https://github.com/null0xlab/Voice2Type/releases/latest) page and run it. It installs for your user account into `%LOCALAPPDATA%\Programs\Voice2Type`; administrator rights are not required. The installer asks for your language from 60 translated NSIS languages.
+1. Download `Voice2Type-Setup-0.1.0.exe` from the [Releases](https://github.com/null0xlab/Voice2Type/releases/latest) page and run it. It installs for your user account into `%LOCALAPPDATA%\Programs\Voice2Type`; administrator rights are not required. The installer asks for your language from 60 translated NSIS languages. It creates a Start Menu folder with the app and an Uninstall entry, offers a checked-by-default desktop shortcut, and registers Voice2Type in Windows Settings > Apps and in Programs and Features.
 2. On first launch the three-step setup opens:
    - **Language:** choose your dictation language, select one or more TinyASR packs and wait for them to download and verify.
    - **Shortcut and microphone:** test the microphone, confirm or change the Talk shortcut and choose the floating mic size.
-   - **Startup:** decide whether Voice2Type starts when you sign in.
+   - **Startup:** Voice2Type starts when you sign in by default; continuous listening and resume-after-startup are off by default and depend on autostart being on.
 3. Put the cursor into any text field and press **Ctrl + Alt + Space** (or click the floating microphone) and start speaking.
 
-> **Installer notes.** The installer is not code-signed yet, so Windows SmartScreen may ask you to confirm. Uninstalling removes the program, Start Menu shortcuts and registry entries but keeps your settings, logs and downloaded models in your user profile. The installer can be built locally with `powershell -NoProfile -ExecutionPolicy Bypass -File packaging\windows\build.ps1` (requires `makensis` on `PATH`).
+> **Installer notes.** The installer is not code-signed yet, so Windows SmartScreen may ask you to confirm. Upgrades replace the previous version in place without creating duplicate shortcuts or registry entries. Uninstalling closes the running app, removes the program files, desktop and Start Menu shortcuts, the autostart entry and the registry entries, then asks whether to also delete downloaded models and settings (silent uninstall accepts `/DELETE_DATA=1` or keeps them by default). The installer can be built locally with `powershell -NoProfile -ExecutionPolicy Bypass -File packaging\windows\build.ps1` (requires `makensis` on `PATH`).
 
 ### macOS and Linux (not yet supported)
 
-The release page includes `.deb`/`.tar.gz` packages for Linux and `.dmg`/`.zip` packages for macOS so the shared port scaffold can be tried, but these are **unverified developer previews**, not supported dictation runtimes. The floating overlay, accessibility target checks, password-field detection and system watcher are not implemented on those platforms. See [Platform Support](#platform-support), [docs/PLATFORM_SUPPORT.md](docs/PLATFORM_SUPPORT.md) and the [v0.1.0 release notes](docs/releases/0.1.0.md).
+The release page includes `.deb`/`.tar.gz` packages for Linux and `.dmg`/`.zip` packages for macOS so the shared port scaffold can be tried, but these are **unverified developer previews**, not supported dictation runtimes. The repository also ships install and uninstall scripts for manual/source installs:
+
+```bash
+# Linux: build, install for the current user and uninstall
+packaging/linux/build.sh
+packaging/linux/install.sh                                  # optional: --prefix=DIR --desktop-shortcut
+packaging/linux/uninstall.sh                                # optional: --prefix=DIR --delete-data|--keep-data
+
+# macOS: build, install and uninstall
+packaging/macos/build.sh
+packaging/macos/install.sh                                  # optional: --source=PATH --dest=PATH
+packaging/macos/uninstall.sh                                # optional: --app=PATH --delete-data|--keep-data
+```
+
+The uninstallers stop the app, remove program files, application/desktop entries and autostart files, and in an interactive terminal ask whether to delete downloaded models and settings; `--delete-data` or `--keep-data` answers that question for scripts. The floating overlay, accessibility target checks, password-field detection and system watcher are not implemented on those platforms. See [Platform Support](#platform-support), [docs/PLATFORM_SUPPORT.md](docs/PLATFORM_SUPPORT.md) and the [v0.1.0 release notes](docs/releases/0.1.0.md).
 
 ### Build from source
 
@@ -91,7 +106,7 @@ The first launch is a normal (non-autostart) launch and opens Setup when onboard
 | **One-off dictation** | A sentence or short paragraph | Press the Talk shortcut or click the mic, speak, and Voice2Type stops on the configured silence timeout (or when you press Talk again) and inserts the final transcript. |
 | **Continuous listening** | Long writing sessions | Stays ready until you stop. Each phrase uses a fresh TinyASR session with pre-roll, inserts a phrase separator when enabled, and re-checks the target before inserting. Auto-pauses on password fields, lock or suspend. |
 
-The floating microphone uses **shape and colour** for every state: idle is a muted dot, listening is a filled teal disc with sound-wave arcs, processing is a ring of dots, paused is two amber pause bars and error is a red warning triangle. A subtle pulse is used only while listening and is kept cheap.
+The floating microphone is a small round button (32, 40 or 52 px, default 40), draggable, never takes keyboard focus and can be hidden. Its states use **shape and colour**: idle is outlined, listening is filled with a waveform and a soft pulse ring, paused shows pause bars and error shows a warning triangle. While listening, a bubble above the mic shows "Listening..." and the active speech-language badge. The tray menu contains Open Settings, Pause Listening, Switch Language, Hide Mic and Quit.
 
 ## Shortcuts
 
@@ -109,7 +124,7 @@ Record shortcuts in **Settings → Shortcuts**. Reserved Windows chords (F12, Su
 
 Two language settings are deliberately independent:
 
-- **Interface language** - any of **249 languages** from Google Translate's public language list, shown by native name with search and OS-language detection on first run. Choose it in **Settings → Interface** (or the setup language step); it applies immediately across onboarding, settings, tray, overlay, tooltips, window titles and error messages. Translations are embedded at build time, so switching works offline. Right-to-left languages use RTL row layout, and complex scripts use fonts loaded from the operating system at runtime instead of bundled font files. The Windows installer includes 60 translated NSIS languages.
+- **Interface language** - any of **249 languages** from Google Translate's public language list, shown by native name with search and OS-language detection on first run. Choose it in **Settings → General** (or the setup language step); it applies immediately across onboarding, settings, tray, overlay, tooltips, window titles and error messages. Translations are embedded at build time, so switching works offline. Right-to-left languages use RTL row layout, and complex scripts use fonts loaded from the operating system at runtime instead of bundled font files. The Windows installer includes 60 translated NSIS languages.
 - **Dictation language** - 38 TinyASR language packs (some cover several languages). Only installed packs can be chosen; downloading is per pack from the Languages tab and verified by SHA-256. Interface language never implies speech recognition support.
 
 Machine translations are generated at development time and committed under `locales/ui/`. Missing keys fall back to English. See [docs/LOCALIZATION.md](docs/LOCALIZATION.md) for the catalog format, placeholder validation, regeneration commands and how to contribute translation corrections.
@@ -132,7 +147,7 @@ Runtime state lives per user under `%APPDATA%\voice2type\Voice2Type\`:
 - `data\logs\voice2type.log` - operational log, rotated at 1 MiB to `voice2type.log.old`
 - `data\voice2type.lock` - single-instance lock
 
-Downloaded models and local runtime data are ignored by `.gitignore`; do not post them in issues. The installer never removes this folder on uninstall.
+Downloaded models and local runtime data are ignored by `.gitignore`; do not post them in issues. The installer leaves this folder in place unless you answer Yes to the uninstall question about deleting downloaded models and settings.
 
 ## CLI Options
 
@@ -153,20 +168,23 @@ With no running instance, `--autostart` launches the resident app and stays runn
 
 ## Performance and Size
 
-The reported "228 MB" was the unstripped **debug** executable (`target\debug\voice2type.exe`). The release profile (thin LTO, `strip = true`, `codegen-units = 1`) produces an executable around 18.8 MB and the NSIS installer compresses it to about 8 MB - well under the 20 MB target. Speech models are never included in the installer; they are downloaded separately on request.
+The reported "228 MB" was the unstripped **debug** executable (`target\debug\voice2type.exe`). The release profile (thin LTO, `strip = true`, `codegen-units = 1`) produces an executable of 18,267,136 bytes (18.27 MB) and the NSIS installer compresses it to 7,994,288 bytes (7.99 MB) - well under the 20 MB target. Speech models are never included in the installer; they are downloaded separately on request.
 
 Measured before/after improvements on Windows 11 x86-64 (details, method and limitations in [docs/benchmarks/2027-01-01-windows-x86_64.md](docs/benchmarks/2027-01-01-windows-x86_64.md)):
 
 | Measurement | Before | After |
 | --- | ---: | ---: |
 | Startup to first window | ~131.5 ms | median 91 ms (range 43-124 ms over 5 runs) |
-| Hidden resident idle, one core | 24.3% | 0.31% |
-| Settings window open and idle, one core | ~25% | 5.65% |
-| Hidden overlay idle, one core | (covered by idle loop) | 0.21% |
-| One-off listening with silence, one core | 186.8% | 30.55% |
-| Hidden idle working set / private | ~85.7 MB / 40.8 MB | 87.6 MB / 44.3 MB |
+| Hidden resident idle, one core | 24.3% | 0.16% (30 s); 0.36% mean over 3 x 10 s (range 0.16-0.62%) |
+| Settings window open and idle, one core | ~25% | 0.21% mean over 3 clean 10 s windows (range 0.00-0.47%) |
+| One-off listening with silence, one core | 186.8% | 30.55% (unchanged by the UI work) |
+| Hidden idle working set / private | ~85.7 MB / 40.8 MB | 81.4 MB / 40.2 MB |
+| Languages scroll, frame CPU mean / p95 | 1.30 ms / 1.73 ms | 0.56 ms / 0.93 ms |
+| Switch sidebar tabs, frame CPU mean / p95 | 0.62 ms / 1.33 ms | 0.42 ms / 0.89 ms |
+| Resize Languages page, frame CPU mean / p95 | 2.92 ms / 4.70 ms | 0.64 ms / 0.72 ms |
+| Open Languages secondary menu, frame CPU mean / p95 | 1.16 ms / 1.86 ms | 0.45 ms / 0.55 ms |
 
-Fixes behind these numbers: the main eframe loop now schedules event-driven repaints (50 ms active, 200 ms visible-idle, 500 ms hidden) instead of unconditionally repainting every 50 ms, skips UI layout entirely while the root window is hidden; the Windows overlay renders animation at 20 fps instead of 30 fps, reuses scratch buffers, blocks while hidden and polls at 40 ms only while visible or animated. Streaming Bengali/English speech-to-text latency was not modified; the recorded single-run M0 numbers remain in the benchmark record. Direct UI frame-time instrumentation has not been added yet.
+Fixes behind these numbers: the eframe host now repaints only on events, fast ticks while work is active (a 50 ms tick, with a 250 ms settle window after it stops), or real deadlines (pending-insertion expiry and idle model unload); there are no periodic hidden or visible-idle repaint timers. The hidden root skips UI layout entirely, progress bars disable built-in animation, and the Windows overlay renders animation at 20 fps, reuses scratch buffers, blocks while hidden and polls at 40 ms only while visible or animated. `crates/voice2type-ui/examples/ui_bench.rs` is a repeatable synthetic egui frame-time benchmark for idle rendering, scrolling, tab switching, resizing and opening the secondary menu; all measured p95 interaction frame CPU times are at or below 1.0 ms, well inside the 16.7 ms budget for 60 fps, and the real process does not render frames while idle. The redesigned General page renders at 0.88 ms mean / 1.00 ms p95 in that synthetic test versus 0.24 / 0.33 ms for the sparser old page; this regression is disclosed in the benchmark record. Streaming Bengali/English speech-to-text latency was not modified; the recorded single-run M0 numbers remain in the benchmark record.
 
 ## Platform Support
 
@@ -199,7 +217,7 @@ Windows is the only runtime that has been tested by the maintainers. Linux and m
 | [docs/PLATFORM_SUPPORT.md](docs/PLATFORM_SUPPORT.md) | Feature-by-feature platform status and limitations |
 | [docs/TESTING.md](docs/TESTING.md) | Gates, unit coverage, smoke checks and verification results |
 | [docs/LOCALIZATION.md](docs/LOCALIZATION.md) | Interface translation catalogs, validation, installer languages and contributor corrections |
-| [docs/BRAND_GUIDE.md](docs/BRAND_GUIDE.md) | Calliope lyre mark, Aegean palette, state icons and usage rules |
+| [docs/BRAND_GUIDE.md](docs/BRAND_GUIDE.md) | Official logo, derived assets, Aegean palette, state icons and usage rules |
 | [docs/benchmarks/](docs/benchmarks/) | Dated measurement records with methods and missing metrics |
 | [PLAN.md](PLAN.md) | Product, architecture, privacy and milestone specification |
 | [IMPLEMENTATION_LOG.md](IMPLEMENTATION_LOG.md) | What is actually built, measured, verified and still open |
@@ -216,7 +234,7 @@ If Voice2Type helps you, consider starring the repo and sharing it: #VoiceTyping
 
 ## Credits and License
 
-Voice2Type application code and the original Calliope lyre artwork are licensed under the **MIT License** - see [LICENSE](LICENSE).
+Voice2Type application code, documentation and the official Voice2Type logo assets are licensed under the **MIT License** - see [LICENSE](LICENSE).
 
 - Speech recognition: [TinyASR](https://github.com/TelegramMessenger/TinyASR) is vendored at commit `ded454fb883c967cbb970a866170ada4b7f85fc9` under Apache-2.0; model packs are downloaded separately from the pinned Hugging Face revision and retain their upstream Apache-2.0 licence.
 - Test audio fixtures: Google FLEURS `dev` split under CC-BY-4.0; see [tests/fixtures/README.md](tests/fixtures/README.md).

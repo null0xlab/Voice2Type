@@ -9,7 +9,7 @@ Thanks for your interest in Voice2Type. This project aims to be an offline, loca
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes the current crate layout and runtime flow.
 - [docs/PRIVACY.md](docs/PRIVACY.md) describes the privacy guarantees that every change must preserve.
 - [docs/LOCALIZATION.md](docs/LOCALIZATION.md) explains the interface translation catalogs and how to correct them.
-- [docs/BRAND_GUIDE.md](docs/BRAND_GUIDE.md) defines the Calliope lyre mark and Aegean palette.
+- [docs/BRAND_GUIDE.md](docs/BRAND_GUIDE.md) defines the official Voice2Type logo, Aegean palette and theme tokens.
 - [docs/PLATFORM_SUPPORT.md](docs/PLATFORM_SUPPORT.md) and [docs/TESTING.md](docs/TESTING.md) describe verified platform scope, gates and manual checks.
 
 Project conventions: `.editorconfig` sets UTF-8 and LF line endings for text files. Do not commit editor settings, local runtime profiles, downloaded models or signing material; `.gitignore` covers the common cases.
@@ -80,7 +80,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File packaging\windows\build.ps1
 
 - Translations live in `locales/ui/<code>.json`; English source strings are the keys. Edit only the target language file for a language correction, preserve every `{placeholder}`, run `python tools\i18n\i18n.py validate` and `python tools\i18n\gen_nsis_langs.py`, and commit the regenerated NSIS includes with the locale change.
 - When adding or changing English UI strings, run `python tools\i18n\i18n.py extract`, then `python tools\i18n\i18n.py translate` (needs network; development-time only), validate, and commit all locale files with the code change. See [docs/LOCALIZATION.md](docs/LOCALIZATION.md).
-- Logo/icon changes must start from `tools/brand/generate_logo.py` and regenerate every file in `assets/logo/` together with matching in-app geometry; follow [docs/BRAND_GUIDE.md](docs/BRAND_GUIDE.md).
+- Logo/icon changes must start from the official artwork (`assets/brand/voice2type-logo.webp`) and `tools/brand/generate_logo.py`; regenerate every derived file in `assets/logo/` and never redraw, recolour, crop or reinterpret the supplied artwork. Follow [docs/BRAND_GUIDE.md](docs/BRAND_GUIDE.md).
 
 ## Pull request process
 

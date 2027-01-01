@@ -284,6 +284,7 @@ def translate_language(
 ) -> tuple[str, int]:
     path = UI_DIR / f"{code}.json"
     existing = read_json(path) if path.exists() and not force else {}
+    existing = {key: value for key, value in existing.items() if key in source}
     todo = []
     for key, value in source.items():
         if key not in existing:
@@ -291,6 +292,7 @@ def translate_language(
         elif retry_untranslated and existing.get(key) == value:
             todo.append((key, value))
     if not todo:
+        write_json(path, dict(sorted(existing.items())))
         return code, 0
     # Sort for deterministic batches; the generated Rust catalog is ordered by key.
     todo.sort()

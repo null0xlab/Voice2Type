@@ -92,7 +92,8 @@ KEYS = {
     "V2T_LAUNCH": "Launch Voice2Type",
     "V2T_UNINSTALL": "Uninstall Voice2Type",
     "V2T_UNINSTALL_CONFIRM": "Remove Voice2Type from your computer?",
-    "V2T_KEEP_PROFILE": "Your settings, logs and downloaded speech models stay in your user profile when you uninstall.",
+    "V2T_KEEP_PROFILE": "Your settings, logs and downloaded speech models are kept unless you choose to delete them.",
+    "V2T_DELETE_PROFILE": "Also delete downloaded speech models and settings? Choose No to keep them for a future install.",
     "V2T_DONE": "Voice2Type was installed successfully.",
     "V2T_CLOSE_RUNNING": "A running Voice2Type instance will be closed before installation.",
 }

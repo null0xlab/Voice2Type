@@ -15,7 +15,7 @@ use voice2type_core::state::{
 use voice2type_core::text::phrase_separator;
 use voice2type_platform::{
     HotkeyState, SystemEvent, SystemWatcher, TargetSnapshot, TargetState, capture_target,
-    focused_password, recheck_target, write_unicode_text,
+    focused_password, recheck_target,
 };
 use voice2type_ui::{DownloadRowStatus, MicState};
 
@@ -267,12 +267,6 @@ impl Controller {
         }
     }
 
-    pub fn schedule_startup_resume(&mut self) {
-        self.startup_resume_pending = true;
-        self.started_at = Instant::now();
-        self.dirty = true;
-    }
-
     pub fn take_ui_command(&mut self) -> Option<UiCommand> {
         self.ui_command.take()
     }
@@ -371,7 +365,11 @@ impl Controller {
                 return (self.one_off_partial.clone(), false);
             }
         }
-        (String::new(), false)
+        match self.mic_state() {
+            MicState::Listening => (voice2type_core::i18n::t("Listening...").to_string(), false),
+            MicState::Paused => (voice2type_core::i18n::t("Paused").to_string(), false),
+            _ => (String::new(), false),
+        }
     }
 
     pub fn mic_state(&self) -> MicState {
@@ -409,15 +407,12 @@ impl Controller {
         self.continuous.enabled()
     }
 
-    pub fn overlay_visible(&self) -> bool {
-        self.overlay_available && self.config.mic_visible
-    }
-
     pub fn needs_fast_tick(&self) -> bool {
         self.meter_active
             || self.startup_resume_pending
             || self.message.is_some()
             || self.error_until.is_some()
+            || self.in_flight.is_some()
             || self.one_off.phase() != OneOffPhase::Idle
             || matches!(
                 self.continuous.phase(),
@@ -429,6 +424,34 @@ impl Controller {
                     | ContinuousPhase::Paused
             )
             || self.rows.values().any(|row| row.is_active())
+    }
+
+    pub fn next_idle_deadline(&self) -> Option<Instant> {
+        let mut next: Option<Instant> = None;
+        let mut consider = |deadline: Instant| {
+            next = Some(next.map_or(deadline, |current| current.min(deadline)));
+        };
+        if let Some(at) = self.held_at {
+            consider(at + Duration::from_secs(PENDING_EXPIRY_SECONDS));
+        }
+        let idle_minutes = self.config.idle_unload_minutes;
+        let continuous_busy = matches!(
+            self.continuous.phase(),
+            ContinuousPhase::Arming
+                | ContinuousPhase::Active
+                | ContinuousPhase::PhraseCapturing
+                | ContinuousPhase::PhraseFinalizing
+                | ContinuousPhase::Inserting
+        );
+        if self.loaded_pack.is_some()
+            && !continuous_busy
+            && self.one_off.phase() == OneOffPhase::Idle
+            && self.in_flight.is_none()
+            && idle_minutes != u32::MAX
+        {
+            consider(self.last_activity + Duration::from_secs(u64::from(idle_minutes) * 60));
+        }
+        next
     }
 
     pub fn continuous_paused(&self) -> bool {
@@ -457,23 +480,6 @@ impl Controller {
                 tf("Error - {error}", &[("error", &error)])
             }
         }
-    }
-
-    pub fn one_off_listening(&self) -> bool {
-        matches!(
-            self.one_off.phase(),
-            OneOffPhase::Listening | OneOffPhase::Loading
-        )
-    }
-
-    pub fn last_transcript(&self) -> Option<String> {
-        self.held_transcript
-            .clone()
-            .or_else(|| self.continuous.pending_phrases().last().cloned())
-    }
-
-    pub fn has_transcript(&self) -> bool {
-        self.held_transcript.is_some() || !self.continuous.pending_phrases().is_empty()
     }
 
     pub fn meter_running(&self) -> bool {
@@ -1043,37 +1049,6 @@ impl Controller {
         if let Some(next) = catalog::next_language(&self.config.active_language, &refs) {
             self.switch_language(&next);
         }
-    }
-
-    pub fn copy_last_transcript(&mut self) {
-        let Some(text) = self.last_transcript() else {
-            return;
-        };
-        match write_unicode_text(&text) {
-            Ok(_) => self.show_message("Last transcript copied", false),
-            Err(_) => self.show_message("Could not copy the last transcript", true),
-        }
-    }
-
-    pub fn insert_last_transcript(&mut self) {
-        let Some(text) = self.last_transcript() else {
-            return;
-        };
-        if self.in_flight.is_some() {
-            self.show_message("Wait for the current insertion to finish", false);
-            return;
-        }
-        let target = capture_target(Duration::from_millis(UI_TIMEOUT_MS));
-        if target.state.blocks_dictation() {
-            if target.state == TargetState::Password {
-                self.show_message("Password field - not listening", true);
-            } else {
-                self.show_message("No text field focused", true);
-            }
-            return;
-        }
-        self.next_insert(text.clone(), Some(target), InjectKind::Manual { text });
-        self.dirty = true;
     }
 
     fn combine_phrases(&self, phrases: &[String]) -> String {

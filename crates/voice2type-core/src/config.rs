@@ -49,6 +49,25 @@ impl MicSize {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ThemeMode {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl ThemeMode {
+    pub fn config_value(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Light => "light",
+            Self::Dark => "dark",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PasteChord {
@@ -92,6 +111,8 @@ pub struct Config {
     pub live_text: bool,
     pub paste_chord: PasteChord,
     pub mic_position: Option<MicPosition>,
+    #[serde(default)]
+    pub theme: ThemeMode,
 }
 
 impl Default for Config {
@@ -114,7 +135,7 @@ impl Default for Config {
             phrase_pause_ms: 900,
             space_between_phrases: true,
             idle_unload_minutes: 10,
-            autostart: false,
+            autostart: true,
             resume_continuous: false,
             mic_visible: true,
             mic_size: MicSize::Medium,
@@ -122,6 +143,7 @@ impl Default for Config {
             live_text: true,
             paste_chord: PasteChord::Auto,
             mic_position: None,
+            theme: ThemeMode::System,
         }
     }
 }
@@ -154,6 +176,9 @@ impl Config {
             self.mic_opacity = 1.0;
         }
         self.mic_opacity = self.mic_opacity.clamp(0.3, 1.0);
+        if !self.autostart {
+            self.resume_continuous = false;
+        }
     }
 
     pub fn to_toml(&self) -> Result<String, ConfigError> {
@@ -228,19 +253,7 @@ fn migrate(table: &mut toml::Table) -> Result<Migration, ConfigError> {
         .and_then(toml::Value::as_integer)
         .ok_or_else(|| ConfigError::Parse("schema must be an integer".to_string()))?;
     match schema {
-        1 => {
-            let onboarding = table
-                .get("onboarding_complete")
-                .and_then(toml::Value::as_bool)
-                .unwrap_or(false);
-            if !onboarding {
-                table.insert("autostart".to_string(), toml::Value::Boolean(false));
-            }
-            table.insert("schema".to_string(), toml::Value::Integer(3));
-            add_locale_defaults(table);
-            Ok(Migration { repaired_schema })
-        }
-        2 => {
+        1 | 2 => {
             add_locale_defaults(table);
             table.insert("schema".to_string(), toml::Value::Integer(3));
             Ok(Migration { repaired_schema })
@@ -382,7 +395,7 @@ mod tests {
         assert_eq!(config.toggle_mic_shortcut, "");
         assert_eq!(config.switch_language_shortcut, "Ctrl+Alt+L");
         assert_eq!(config.open_settings_shortcut, "");
-        assert!(!config.autostart);
+        assert!(config.autostart);
         assert!(!config.resume_continuous);
         assert_eq!(config.silence_ms, 1200);
         assert_eq!(config.phrase_pause_ms, 900);
@@ -420,7 +433,7 @@ mod tests {
     }
 
     #[test]
-    fn schema_one_drops_overlay_and_keeps_autostart_only_after_onboarding() {
+    fn schema_one_drops_overlay_and_keeps_autostart_after_onboarding() {
         let dir = temp_dir("migrate");
         let path = dir.join("config.toml");
         fs::write(
@@ -431,7 +444,8 @@ mod tests {
         let outcome = load_from(&path, Platform::Windows);
         assert!(outcome.warning.is_none());
         assert_eq!(outcome.config.schema, 3);
-        assert!(!outcome.config.autostart);
+        assert!(outcome.config.autostart);
+        assert!(!outcome.config.resume_continuous);
         assert_eq!(outcome.config.switch_language_shortcut, "Ctrl+Alt+L");
         assert!(crate::i18n::language_by_code(&outcome.config.interface_language).is_some());
         assert_eq!(outcome.config.active_language, "bn");
@@ -439,7 +453,7 @@ mod tests {
         assert!(serialized.contains("schema = 1"));
         fs::write(
             &path,
-            "schema = 1\nonboarding_complete = true\nautostart = true\noverlay_enabled = true\n",
+            "schema = 1\nonboarding_complete = true\noverlay_enabled = true\n",
         )
         .unwrap();
         let completed = load_from(&path, Platform::Windows);
@@ -454,11 +468,11 @@ mod tests {
         let path = dir.join("config.toml");
         fs::write(
             &path,
-            "schema = 2\nsilence_ms = \"not a number\"\nautostart = true\n",
+            "schema = 2\nsilence_ms = \"not a number\"\nautostart = false\n",
         )
         .unwrap();
         let outcome = load_from(&path, Platform::Windows);
-        assert!(!outcome.config.autostart);
+        assert!(outcome.config.autostart);
         assert!(!outcome.config.onboarding_complete);
         assert!(outcome.warning.is_some());
         assert!(!path.exists());
@@ -501,6 +515,10 @@ mod tests {
         config.mic_opacity = f32::NAN;
         config.normalize();
         assert_eq!(config.mic_opacity, 1.0);
+        config.autostart = false;
+        config.resume_continuous = true;
+        config.normalize();
+        assert!(!config.resume_continuous);
     }
 
     #[test]

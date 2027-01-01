@@ -295,49 +295,6 @@ fn glyph_shapes(state: MicState, cx: f32, cy: f32, diameter: f32, time: f32) -> 
     }
 }
 
-fn lyre_shapes(
-    cx: f32,
-    cy: f32,
-    diameter: f32,
-    frame: [f32; 4],
-    accent: [f32; 4],
-) -> Vec<(Shape, [f32; 4])> {
-    let scale = diameter / 128.0;
-    let x = |v: f32| cx + (v - 64.0) * scale;
-    let y = |v: f32| cy + (v - 64.0) * scale;
-    let line = |ax: f32, ay: f32, bx: f32, by: f32, w: f32| Shape::Capsule {
-        ax: x(ax),
-        ay: y(ay),
-        bx: x(bx),
-        by: y(by),
-        w: w * scale,
-    };
-    vec![
-        (
-            Shape::Arc {
-                cx: x(64.0),
-                cy: y(60.0),
-                r: 24.0 * scale,
-                w: 8.5 * scale,
-                a0: 0.0,
-                a1: PI,
-            },
-            frame,
-        ),
-        (line(40.0, 60.0, 34.0, 30.0, 8.5), frame),
-        (line(88.0, 60.0, 94.0, 30.0, 8.5), frame),
-        (line(34.0, 30.0, 94.0, 30.0, 8.5), frame),
-        (line(34.0, 30.0, 28.0, 25.0, 8.5), frame),
-        (line(94.0, 30.0, 100.0, 25.0, 8.5), frame),
-        (line(54.5, 39.0, 54.5, 72.0, 6.0), accent),
-        (line(64.0, 39.0, 64.0, 83.0, 6.0), accent),
-        (line(73.5, 39.0, 73.5, 70.0, 6.0), accent),
-        (line(83.5, 18.0, 83.5, 108.0, 8.0), accent),
-        (line(76.5, 18.0, 90.5, 18.0, 8.0), accent),
-        (line(76.5, 108.0, 90.5, 108.0, 8.0), accent),
-    ]
-}
-
 pub fn state_icon(state: MicState, size: u32) -> IconImage {
     let palette: &Palette = &LIGHT;
     let s = size as f32;
@@ -359,26 +316,25 @@ pub fn state_icon(state: MicState, size: u32) -> IconImage {
     canvas.into_image()
 }
 
-pub fn app_icon(size: u32) -> IconImage {
-    let palette = &LIGHT;
-    let s = size as f32;
-    let mut canvas = Canvas::new(size);
-    canvas.fill(
-        Shape::RoundRect {
-            x0: s * 0.03125,
-            y0: s * 0.03125,
-            x1: s * 0.96875,
-            y1: s * 0.96875,
-            r: s * 0.211,
-        },
-        rgba(palette.primary),
-    );
-    let frame = [0.98, 0.97, 0.96, 1.0];
-    let accent = rgba(palette.accent);
-    for (shape, color) in lyre_shapes(s * 0.5, s * 0.5, s * 0.72, frame, accent) {
-        canvas.fill(shape, color);
+const APP_ICON_64: &[u8] = include_bytes!("../../../assets/logo/png/voice2type-64.rgba");
+
+pub fn app_icon(_size: u32) -> IconImage {
+    IconImage {
+        width: 64,
+        height: 64,
+        rgba: APP_ICON_64.to_vec(),
     }
-    canvas.into_image()
+}
+
+pub fn brand_logo_texture(ctx: &egui::Context) -> egui::TextureHandle {
+    let key = egui::Id::unique("voice2type-brand-logo-texture");
+    if let Some(handle) = ctx.data(|data| data.get_temp::<egui::TextureHandle>(key)) {
+        return handle;
+    }
+    let image = egui::ColorImage::from_rgba_unmultiplied([64, 64], APP_ICON_64);
+    let handle = ctx.load_texture("voice2type-logo", image, egui::TextureOptions::LINEAR);
+    ctx.data_mut(|data| data.insert_temp(key, handle.clone()));
+    handle
 }
 
 pub fn preview_tray_icons() -> Vec<IconImage> {

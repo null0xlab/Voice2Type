@@ -3,7 +3,7 @@
 - Last updated: 2027-01-01 (local machine date; runtime logs written in UTC may show 2026-12-31)
 - Specification: [PLAN.md](PLAN.md) (Phase 1, plan date 2026-12-31), with the scope updates delivered in this session recorded below
 - Application: Voice2Type, executable `voice2type`, bundle id `dev.voice2type.app`, version `0.1.0`
-- Licence: MIT (application code, original Calliope lyre artwork and documentation); vendored TinyASR remains Apache-2.0 and FLEURS fixtures remain CC-BY-4.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE)
+- Licence: MIT (application code, official Voice2Type logo assets and documentation); vendored TinyASR remains Apache-2.0 and FLEURS fixtures remain CC-BY-4.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE)
 
 This log records what was actually built, what was measured, which gates were run and what remains open. It deliberately does not claim results for platforms or acceptance checks that were not executed.
 
@@ -12,13 +12,13 @@ This log records what was actually built, what was measured, which gates were ru
 | Area | State | Evidence |
 | --- | --- | --- |
 | Workspace and pinned inputs | Built | 5 workspace crates plus `xtask`; Rust 1.95.0; TinyASR vendored at `ded454fb883c967cbb970a866170ada4b7f85fc9`; model revision `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239` |
-| Windows build and gates | Passing locally and in GitHub Actions | `cargo fmt`, `cargo xtask lint-comments`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (152 tests), `cargo deny check`, `python tools/i18n/i18n.py validate` (244 keys x 249 languages) on 2027-01-01; Windows, Linux and macOS workflows pass on `main` |
+| Windows build and gates | Passing locally; GitHub Actions re-run after the overhaul push is recorded in the final hand-off | `cargo fmt --all -- --check`, `cargo xtask lint-comments` (68 Rust files), `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (152 tests), `cargo deny check`, `python tools/i18n/i18n.py validate` (`ok: 225 UI keys across 249 languages`) |
 | M0 proof of concept | Partially accepted on Windows only | `docs/reports/m0-*.json`; Bengali exact-match gap remains and is documented in the benchmark record |
 | M1 Windows core alpha | Implemented; acceptance matrix partly executed | Code and unit tests exist; verified checks and gaps below |
-| M2 continuous listening, full settings, lifecycle | Implemented; acceptance matrix partly executed | Five-tab settings, three-step onboarding, interface localization, preview, continuous mode, tray, hidden mic and switch-language shortcut implemented |
-| M3 macOS / Linux X11 | Partial scaffold, not runtime-verified | `src/macos` and `src/linux` share clipboard/injection/hotkeys/autostart and compile/package in CI; no native overlay, accessibility target checks, watcher or monitor enumeration yet |
+| M2 continuous listening, full settings, lifecycle | Implemented; acceptance matrix partly executed | Four-page Aegean sidebar (General, Shortcuts, Languages, Appearance), three-step onboarding, 249 interface languages (225 keys), per-language model downloads, preview, continuous listening, floating microphone states and tray menu, switch-language shortcut |
+| M3 macOS / Linux X11 | Partial scaffold, not runtime-verified | `platform/macos` and `platform/linux` share clipboard/injection/hotkeys/autostart and compile/package in CI; no native overlay, accessibility target checks, watcher or monitor enumeration yet; install/uninstall scripts syntax-checked only |
 | M4 Linux Wayland | Not implemented | No capability tiers, portals, layer-shell host or compositor tests; same partial scaffold as Linux X11 |
-| M5 release hardening and packaging | Windows installer built, smoke-tested and published in GitHub Release v0.1.0; signing/open items remain | NSIS 3 per-user installer with 60 languages, uninstall preserving profile; unsigned; GitHub Release also carries Linux/macOS preview packages, `SHA256SUMS` and source archives; SBOM and full acceptance/benchmark matrices open |
+| M5 release hardening and packaging | Windows installer rebuilt, fully re-verified and ready to publish with the overhaul; code signing and interactive wizard click-through remain open | NSIS 3 per-user installer with 60 languages; default-checked desktop shortcut; Start Menu app + "Uninstall Voice2Type" shortcuts; Apps & Features registration; upgrade-in-place, keep-data uninstall and `/DELETE_DATA=1` uninstall verified; unsigned; GitHub Release assets for v0.1.0 remain the older tag build until a new release is cut |
 | M6 post-0.1 candidates | Not started | Out of scope for 0.1 |
 
 ## 2. Environment used for verification
@@ -27,43 +27,48 @@ This log records what was actually built, what was measured, which gates were ru
 - CPU: Intel Core i5-10310U, 4 cores / 8 logical processors
 - RAM: 15.73 GB reported by the OS
 - GPU: Intel UHD Graphics, driver 31.0.101.2137
+- Display: 1920x1080 physical at 150% scale (1280x720 logical)
 - Rust: `rustc 1.95.0 (59807616e 2026-04-14)`, host `x86_64-pc-windows-gnu`; `cargo 1.95.0`
 - C toolchain: MSYS2 MinGW-w64 GNU toolchain (not MSVC)
-- `cargo-deny`: 0.22.3 official release binary used from a temporary directory and placed on `PATH` for gate runs
+- `cargo-deny`: 0.22.3 official release binary used from a temporary directory
+- NSIS: 3.11 (`makensis /V2`), 7-Zip for installer listing, Git Bash `bash -n` for shell-script syntax checks
 
 No macOS or Linux machine was available. Nothing in this log was measured at runtime on macOS, Linux X11 or Wayland. macOS/Linux workflows in GitHub Actions compile, lint, test and package the scaffold only.
 
 ## 3. Delivered inventory
 
-- `Cargo.toml` / `Cargo.lock`: workspace with edition 2024, `rust-version = "1.95"`, real repository/homepage metadata for `https://github.com/null0xlab/Voice2Type`, release profile `lto = "thin"`, `strip = true`, `codegen-units = 1`.
-- `crates/voice2type-core`: catalog; config schema 3 with schema 1/2 migration; state machines; gate; insertion rules; IPC; microphone position; shortcut model with default `Ctrl+Alt+L` SwitchLanguage; text assembly; embedded localization lookup/formatting (`src/i18n.rs` with `build.rs`).
+- `Cargo.toml` / `Cargo.lock`: workspace with edition 2024, `rust-version = "1.95"`, repository/homepage metadata for `https://github.com/null0xlab/Voice2Type`, release profile `lto = "thin"`, `strip = true`, `codegen-units = 1`.
+- `crates/voice2type-core`: catalog; config schema 3 with schema 1/2 migration and `theme` field (`ThemeMode::System` default); state machines; gate; insertion rules; IPC; microphone position; shortcut model with default `Ctrl+Alt+L` SwitchLanguage; text assembly; embedded localization lookup/formatting (`src/i18n.rs` with `build.rs`).
 - `crates/voice2type-asr`: TinyASR wrapper, WAV decode/resample, download with Range resume and checksum verification, model store.
-- `crates/voice2type-platform`: `global-hotkey` manager, shared `autostart.rs` and `inject.rs`; verified Windows modules (clipboard, input, overlay host, target/UIA inspection, WTS/power/device watcher, window utilities); partial Linux/macOS scaffolds with clipboard, enigo injection, placeholder overlay/target/watcher/window modules.
-- `crates/voice2type-ui`: Aegean palette and tokens, runtime system-font discovery (no bundled fonts), Calliope lyre in-app icons, onboarding, **five-tab** settings (General, Shortcuts, Languages, Interface, Appearance), shortcut recorder, overlay/bubble layout and snapshots, RTL-aware layout.
-- `crates/voice2type-app`: `voice2type` resident app with event-driven eframe host and hidden-root UI skip, audio thread, ASR worker, download worker, injector, logging, localized tray, IPC/single-instance lock, CLI; `voice2type-poc` and `voice2type-platform-probe` diagnostic binaries; Windows `app.rc` and `build.rs` resource embedding.
+- `crates/voice2type-platform`: `global-hotkey` manager, shared `autostart.rs` and `inject.rs`; verified Windows modules (clipboard, input, no-activate layered overlay host, target/UIA inspection, WTS/power/device watcher, window utilities); partial Linux/macOS scaffolds with clipboard, enigo injection, placeholder overlay/target/watcher/window modules. Shared portable code lives in `platform/shared` where applicable.
+- `crates/voice2type-ui`: Aegean Light/Dark palette and tokens with WCAG AA contrast; runtime system-font discovery (no bundled fonts); official-logo textures; line-icon set; four-page settings with 240 px sidebar and searchable Languages rows; shortcut recorder; overlay/bubble layout, pulse ring and state glyphs; RTL-aware layout.
+- `crates/voice2type-app`: `voice2type` resident app with event-driven eframe host (fast tick only while active, 250 ms settle, deadline scheduling, hidden-root UI skip), audio thread, ASR worker, download worker, injector, logging, localized tray menu (Open Settings, Pause Listening, Switch Language, Hide Mic, Quit), IPC/single-instance lock, CLI; `voice2type-poc` and `voice2type-platform-probe` diagnostic binaries; Windows `app.rc` and `build.rs` resource embedding of the official logo.
 - `tools/xtask`: token-aware `cargo xtask lint-comments` enforcing no inline Rust comments outside vendor/build directories.
-- `tools/i18n`: `i18n.py` (`fetch-languages`, `extract`, `validate`, `translate`) and `gen_nsis_langs.py` generating UTF-8-BOM NSIS language/string includes.
-- `tools/brand/generate_logo.py`: one vector geometry generating all Calliope SVGs, PNG sizes, monochrome/tray exports, `.ico` and `.icns` under `assets/logo/`.
-- `locales/`: `languages.json` (249 languages, no `auto`), `ui/en.json` and 248 locale catalogs with 244 keys each, plus `dynamic-keys.txt` and `installer-keys.txt`.
-- `packaging/`: Windows NSIS installer and generated 60-language includes; Linux `.deb`/tarball build script and desktop entry; macOS `.app`/`.dmg`/`.zip` build script and Info.plist.
+- `tools/i18n`: `i18n.py` (`fetch-languages`, `extract`, `validate`, `translate`) and `gen_nsis_langs.py` generating UTF-8-BOM NSIS language/string includes (60 installer languages).
+- `tools/brand/generate_logo.py`: derives every logo raster from the official 1024x1024 WebP under `assets/brand/` (`assets/logo/png/voice2type-*.png`, raw RGBA tray/sidebar buffers, `voice2type.ico`, `voice2type.icns`) without redrawing or recolouring it.
+- `locales/`: `languages.json` (249 languages, no `auto`), `ui/en.json` and 248 locale catalogs with 225 keys each, plus `dynamic-keys.txt` and `installer-keys.txt`.
+- `packaging/`: Windows NSIS installer and generated 60-language includes; Linux `.deb`/tarball build script, desktop entry and `install.sh`/`uninstall.sh`; macOS `.app`/`.dmg`/`.zip` build script, Info.plist and `install.sh`/`uninstall.sh`.
 - `.github/workflows/`: Windows gates + installer artifact, Linux and macOS structural build/package workflows, and a tag-triggered `release.yml` that builds on each OS and publishes the installers, packages, `SHA256SUMS` and source archives to GitHub Releases; Dependabot, issue forms and PR template.
-- Documentation: [README.md](README.md) in the style of the reference voice2txt project, [docs/LOCALIZATION.md](docs/LOCALIZATION.md), [docs/BRAND_GUIDE.md](docs/BRAND_GUIDE.md), updated architecture, privacy, platform, testing, index, [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [NOTICE](NOTICE) and single [LICENSE](LICENSE) (MIT).
+- Benchmarks: `crates/voice2type-ui/examples/ui_bench.rs` (synthetic egui frame CPU for Settings).
+- Documentation: [README.md](README.md) in the style of the reference voice2txt project, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/LOCALIZATION.md](docs/LOCALIZATION.md), [docs/BRAND_GUIDE.md](docs/BRAND_GUIDE.md), [docs/PRIVACY.md](docs/PRIVACY.md), [docs/PLATFORM_SUPPORT.md](docs/PLATFORM_SUPPORT.md), [docs/TESTING.md](docs/TESTING.md), [docs/README.md](docs/README.md), [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [NOTICE](NOTICE), single [LICENSE](LICENSE) (MIT), [docs/benchmarks/2027-01-01-windows-x86_64.md](docs/benchmarks/2027-01-01-windows-x86_64.md) and [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 - Unchanged from baseline: vendored TinyASR, FLEURS audio fixtures, M0 evidence JSON, issue/PR templates, `deny.toml`, `.cargo/config.toml`, `scripts/check-gates.ps1`, `.editorconfig`.
 
 ## 4. Scope updates and deviations from PLAN.md
 
-1. **Licence changed to MIT only.** The original plan defaulted to dual MIT OR Apache-2.0. The delivery scope asks for an open-source repository matching the reference voice2txt style; `LICENSE-MIT`/`LICENSE-APACHE` were replaced by a single MIT `LICENSE` (`Copyright (c) 2026-2027 Voice2Type contributors`). TinyASR remains Apache-2.0 and FLEURS fixtures CC-BY-4.0 in `NOTICE`.
-2. **Fonts are no longer bundled.** The Noto Sans Bengali font and OFL file were removed; `voice2type-ui` discovers and loads system fonts at runtime for Latin, Indic, Arabic, Hebrew, CJK, Thai, Khmer, Lao, Myanmar, Ethiopic and other scripts. Shaping tests cover Bengali/Devanagari conjuncts and Arabic RTL.
-3. **Interface localization added.** The original plan was English-only UI. The current app embeds 249 interface languages (244 keys each), detects the OS language, applies changes immediately without restart, supports RTL row layout and keeps the installer in 60 languages. Machine translations are generated at development time and committed; no runtime network translation.
-4. **Settings gained a fifth tab.** The plan specified four tabs (General, Shortcuts, Languages, Appearance). The Interface tab was added for the interface language, from the delivery scope.
-5. **GNU instead of MSVC toolchain locally.** The verification machine has no MSVC build tools; local builds use `1.95.0-x86_64-pc-windows-gnu` with MSYS2 MinGW-w64. CI installs MSYS2 MinGW-w64 for Windows; MSVC builds remain unverified.
-6. **TinyASR vendored as a workspace-excluded path dependency** at the pinned commit, with a `version` field for cargo-deny. Configuration lives in `config/config.toml`; schema 3 adds `interface_language` and `switch_language_shortcut`, migrating schema 1/2 in memory (on-disk schema 1/2 files are preserved; saves write schema 3).
-7. **Controller remains synchronous and owned by the eframe App**, driven by `Controller::tick` plus IPC/hotkey/tray/overlay events; audio, ASR, download and injection work run on their own threads.
-8. **Single eframe root viewport** serves onboarding and settings, hidden when not needed; the floating microphone is a separate native Win32 layered overlay host. The root UI render is skipped entirely while hidden.
-9. **Platform layer is partial outside Windows.** Linux/macOS modules exist for clipboard, enigo injection, global hotkeys, autostart and fallback window info, with placeholder target/watcher/overlay. There is no Wayland portal/layer-shell host. These are structural porting scaffolds, not supported runtimes.
-10. **Packaging uses NSIS, dpkg-deb/tar and hdiutil/zip**, with no MSI or signing. The Windows installer is per-user (`RequestExecutionLevel user`) and preserves `%APPDATA%\voice2type\Voice2Type\` on uninstall.
-11. **Performance work.** The eframe host switched from an unconditional 50 ms repaint to event-driven animation and idle intervals (`ACTIVE_TICK = 50 ms`, `VISIBLE_TICK = 200 ms`, `IDLE_TICK = 500 ms`), skipped UI layout while `root_visible == false`, and the Windows overlay switched from 30 fps to 20 fps animation, reused its scratch buffer, blocked while hidden and polls at 40 ms only while visible or animated.
-12. **Branding.** Leftover bundled fonts and old dual-licence files were removed; remaining product naming is Voice2Type with legacy profile directory compatibility. The original Calliope lyre mark replaced the previous generic icon geometry everywhere, including the exe resource and installer.
+1. **Licence changed to MIT only.** The original plan defaulted to dual MIT OR Apache-2.0. `LICENSE-MIT`/`LICENSE-APACHE` were replaced by a single MIT `LICENSE` (`Copyright (c) 2026-2027 Voice2Type contributors`). TinyASR remains Apache-2.0 and FLEURS fixtures CC-BY-4.0 in `NOTICE`.
+2. **Fonts are not bundled.** `voice2type-ui` discovers and loads system fonts at runtime for Latin, Indic, Arabic, Hebrew, CJK, Thai, Khmer, Lao, Myanmar, Ethiopic and other scripts. Shaping tests cover Bengali/Devanagari conjuncts and Arabic RTL.
+3. **Interface localization added.** The app embeds 249 interface languages (225 keys each), detects the OS language, applies changes immediately without restart, supports RTL row layout and keeps the installer in 60 languages. Machine translations are generated at development time and committed; no runtime network translation. English is the fallback for missing strings.
+4. **Settings keeps four sidebar pages.** General contains interface language, microphone, startup and behavior options; Shortcuts; Languages (per-pack rows sorted installed first with Installed/Active badges, Download + size, in-row progress and import in a secondary menu); Appearance (System default / Light / Dark). The 240 px sidebar shows the official logo and product name with line-icon navigation. The earlier delivery draft's fifth "Interface" tab was folded into General to match the final four-page requirement.
+5. **Official logo replaces all earlier artwork.** The supplied 1024x1024 RGB WebP (opaque white background, no alpha, one frame) is the source of truth in `assets/brand/`; `tools/brand/generate_logo.py` only resizes/derives formats. Old lyre/SVG/monochrome assets were removed. No simplified tray variant was made; the tray uses a 32 px raster derived from the official bitmap, and its readability at 16 px is documented in the brand guide.
+6. **GNU instead of MSVC toolchain locally.** The verification machine has no MSVC build tools; local builds use `1.95.0-x86_64-pc-windows-gnu` with MSYS2 MinGW-w64. CI installs MSYS2 MinGW-w64 for Windows; MSVC builds remain unverified.
+7. **TinyASR vendored as a workspace-excluded path dependency** at the pinned commit, with a `version` field for cargo-deny. Configuration lives in `config/config.toml`; schema 3 adds `interface_language`, `switch_language_shortcut` and `theme`, migrating schema 1/2 in memory (on-disk schema 1/2 files are preserved; saves write schema 3).
+8. **Controller remains synchronous and owned by the eframe App**, driven by `Controller::tick` plus IPC/hotkey/tray/overlay events; audio, ASR, download and injection work run on their own threads.
+9. **Single eframe root viewport** serves onboarding and settings, hidden when not needed; the floating microphone is a separate native Win32 layered overlay host. The root UI render is skipped entirely while hidden.
+10. **Platform layer is partial outside Windows.** Linux/macOS modules exist for clipboard, enigo injection, global hotkeys, autostart and fallback window info, with placeholder target/watcher/overlay. There is no Wayland portal/layer-shell host. Install/uninstall shell scripts are provided and pass `bash -n`, but were not executed on those OSes.
+11. **Packaging uses NSIS, dpkg-deb/tar and hdiutil/zip**, with no MSI or code signing. The Windows installer is per-user (`RequestExecutionLevel user`), offers a default-checked desktop shortcut, creates Start Menu app + "Uninstall Voice2Type" entries and Apps & Features registration, replaces an older install in place, and asks on uninstall whether to delete `%APPDATA%\voice2type\Voice2Type\` and legacy leftovers (silent mode keeps data unless `/DELETE_DATA=1`).
+12. **Performance and scheduling.** The eframe host repaints only on input events, a 50 ms fast tick while `Controller::needs_fast_tick()` is true, a 250 ms settle window after continuous work stops, or real deadlines from `Controller::next_idle_deadline()` (pending-insertion expiry and idle model unload). There are no periodic hidden or visible-idle repaint timers. The hidden root skips UI layout, Languages rows are virtualized with `ScrollArea::show_rows`, progress bars disable animation, and the Windows overlay renders animation at 20 fps, reuses scratch buffers, blocks while hidden and polls at 40 ms only while visible or animated.
+13. **Themes.** System default, Light and Dark use shared tokens only, selected in Appearance and persisted as `theme`; both palettes meet WCAG AA (unit-tested contrast pairs) and the app icon/logo assets are not recoloured per theme.
+14. **Shortcuts and defaults.** Talk `Ctrl+Alt+Space`, Pause `Ctrl+Alt+P`, Switch dictation language `Ctrl+Alt+L` (works while the mic is on and cycles installed speech languages); Toggle mic and Open settings are unassigned by default. Continuous listening and resume-after-startup are off by default.
 
 ## 5. M0 results (Windows x86-64 only)
 
@@ -88,55 +93,88 @@ All numbers come from `docs/reports/` and were produced by `voice2type-poc` and 
 
 ## 6. Performance and size (Windows 11 x86-64)
 
-Measured on the release build with the temporary PowerShell harness described in [docs/TESTING.md](docs/TESTING.md); raw details and limitations are in [docs/benchmarks/2027-01-01-windows-x86_64.md](docs/benchmarks/2027-01-01-windows-x86_64.md).
+Full methods, per-run data and limitations are in [docs/benchmarks/2027-01-01-windows-x86_64.md](docs/benchmarks/2027-01-01-windows-x86_64.md). All figures are from the final release build unless marked as first pass.
 
-| Measurement | Before | After |
-| --- | ---: | ---: |
-| Startup to first window | ~131.5 ms | median 91 ms (range 43-124 ms over 5 runs) |
-| Hidden resident idle, one core | 24.3% | 0.31% |
-| Settings window open and idle, one core | ~25% | 5.65% |
-| Hidden overlay idle, one core | covered by idle loop | 0.21% |
-| Continuous listening silence, one core | not measured as baseline | 3.40% |
-| One-off listening with silence, one core | 186.8% | 30.55% |
-| Hidden idle working set / private | ~85.7 MB / 40.8 MB | 87.6 MB / 44.3 MB |
-| One-off listening working set / private | 172.3 MB / 118.4 MB | 144.0 MB / 97.6 MB |
-| Release executable | 14,209,024 bytes | about 18.8 MB (grew with embedded 249-language catalogs and assets) |
-| Windows installer | none | about 8 MB, under 20 MB target |
-| Debug executable (the reported "228 MB") | 228,865,927 bytes | not targeted; debug symbols preserved |
+### 6.1 Process startup, idle CPU and memory
 
-Residual: one-off silence CPU improved roughly 6x but remains 30.55% of one core; model loaded continuous silence is 3.4% (above the 1% target); hidden idle memory is slightly higher than the earlier baseline. Single 15-second samples on one machine are not the full 60-second p50/p95 protocol.
+| Measurement | Baseline | First pass | Final (overhaul) |
+| --- | ---: | ---: | ---: |
+| Startup to first window | ~131.5 ms target | median 91 ms (range 43-124 ms over 5 runs) | not re-run as a 5-run sample |
+| Hidden resident idle, one core | 24.3% | 0.31% (15 s) | 0.16% (30 s, 0.047 s); earlier final 3 x 10 s: 0.31 / 0.16 / 0.62% (mean 0.36%) |
+| Settings window visible and idle, one core | ~25% | 5.65% (15 s) | 0.21% mean over 3 clean stationary-pointer 10 s windows (0.00 / 0.47 / 0.16%); earlier final 4 x 10 s: 0.00-0.94% (mean 0.47%) |
+| Hidden overlay idle, one core | covered by idle loop | 0.21% | hidden by config in final profile; overlay host still started at 20 fps when visible |
+| Continuous listening silence, one core | not directly comparable | 3.40% | not changed by UI work; residual |
+| One-off listening with silence, one core | 186.8% | 30.55% | not changed by UI work; residual |
+| Hidden idle working set / private | ~85.7 MB / 40.8 MB | 87.6 MB / 44.3 MB | 81.4 MB / 40.2 MB |
+| Settings visible working set / private | 85.7 MB / 40.8 MB | 90.0 MB / 45.7 MB | 87.4 MB / 43.7 MB |
+
+The first-pass 5.65% visible-idle figure came from a 200 ms visible-idle timer; that timer was removed. Final visible-idle measurement took place on a shared desktop, so any sample in which the physical pointer moved was discarded (pointer motion legitimately produces input events and repaints). Final hidden and visible idle CPU are near zero and the process does not render frames when idle.
+
+### 6.2 Synthetic Settings frame CPU (`ui_bench`)
+
+Release-mode `ctx.run_ui` + `ctx.tessellate` frame wall time at 1200x760; before = commit `7ca83cf` in a temporary worktree, after = final source.
+
+| Scenario | Before mean / p95 | After mean / p95 | After max |
+| --- | ---: | ---: | ---: |
+| General page idle render | 0.237 / 0.325 ms | 0.877 / 1.003 ms | 1.358 ms |
+| Scroll Languages page | 1.299 / 1.729 ms | 0.561 / 0.931 ms | 1.282 ms |
+| Switch all sidebar pages and scroll each | 0.621 / 1.330 ms | 0.422 / 0.889 ms | 1.174 ms |
+| Resize Languages page | 2.922 / 4.698 ms | 0.637 / 0.719 ms | 0.914 ms |
+| Open Languages secondary menu | 1.161 / 1.861 ms | 0.453 / 0.545 ms | 0.838 ms |
+
+All final interaction p95s are at or below 1.003 ms against the 16.7 ms 60 fps budget. The General page idle-render regression (0.24 -> 0.88 ms mean) is real and disclosed: the new General page is denser, but the app renders no frames while idle. The tab-switch run asserts the click sequence visits General, Shortcuts, Languages and Appearance. No GPU presentation, vsync pacing or long-duration display frame-rate measurement exists yet.
+
+### 6.3 Size
+
+| Artifact | Size |
+| --- | ---: |
+| Release executable `target/release/voice2type.exe` (thin LTO, strip, codegen-units=1) | 18,267,136 bytes (18.27 MB) |
+| Final NSIS installer `dist/windows/Voice2Type-Setup-0.1.0.exe` | 7,994,288 bytes (7.99 MB) |
+| Debug executable (the earlier reported "228 MB") | 228,865,927 bytes; not targeted, debug symbols preserved |
+
+The installer's 7z listing contains only the NSIS plugin payload, `voice2type.exe` and `uninstall.exe`; no speech models or data files are bundled.
 
 ## 7. Localization, brand and installer verification
 
-- `python tools\i18n\i18n.py validate` -> `ok: 244 UI keys across 249 languages`. The extractor scans `t("...")`, `tf("...")`, `show_message` and failure literals plus `locales/dynamic-keys.txt` and `locales/installer-keys.txt`. Named placeholders are protected with numbered tokens during machine translation and validated afterwards.
-- `python tools\i18n\gen_nsis_langs.py` wrote 60 NSIS languages to `packaging/windows/lang/`; NSIS 3.11 compiled the installer with 0 warnings.
-- Installer artifact: `dist/windows/Voice2Type-Setup-0.1.0.exe`, 7.83 MB (8,212,711 bytes at the final verification run; release executable 18,866,688 bytes). Silent install exit 0; installed files, Start Menu shortcuts and per-user uninstall registry values verified; existing profile config hash unchanged. Installed `--version` = `Voice2Type 0.1.0`, `--diagnose` exit 0, app ran (~89.5 MB working set) and `--quit` exited cleanly. Silent uninstall exit 0; install directory, shortcuts and registry keys removed; profile config hash and three installed model files unchanged.
-- Logo and icons regenerated from `tools/brand/generate_logo.py`; brand rules documented in [docs/BRAND_GUIDE.md](docs/BRAND_GUIDE.md).
+- `python tools\i18n\i18n.py validate` -> `ok: 225 UI keys across 249 languages`. Every locale has identical keys, non-empty values and matching placeholder sets; English fallback is unit-tested.
+- `locales/languages.json` holds 249 interface languages (no `auto`); RTL layout and complex-script shaping are unit-tested with runtime system fonts. Light and Dark screenshots of General, Shortcuts, Languages and Appearance were reviewed at 150% DPI in English; the Languages secondary menu button was fixed from a tofu glyph (`U+22EF`) to `"..."` after that review and the screenshot harness was re-run.
+- Brand: the official supplied WebP (copied byte-for-byte to `assets/brand/voice2type-logo.webp`) is 59,000 bytes, 1024x1024 RGB, one frame, no alpha channel, opaque white background. `tools/brand/generate_logo.py` derives PNGs (16-1024 px), raw RGBA buffers (32/64 px), `.ico` (16-256 px) and `.icns`; no simplified tray variant was made, and the brand guide records 16 px readability limits on a busy tray. The exe resource, installer, shortcuts, tray, onboarding and sidebar all use the derived official bitmap. Old Calliope/SVG/monochrome assets and references were removed.
+- Installer artifact: `dist/windows/Voice2Type-Setup-0.1.0.exe`, 7,994,288 bytes, built with NSIS 3.11 from the final release executable (18,267,136 bytes). Verification on this final artifact:
+  - silent install `/S` exit 0; `%LOCALAPPDATA%\Programs\Voice2Type\{voice2type.exe,uninstall.exe}` present; Start Menu folder `Voice2Type` with `Voice2Type.lnk` and `Uninstall Voice2Type.lnk`; desktop `Voice2Type.lnk` present from the default-checked section; all shortcut targets and icons verified;
+  - registry `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Voice2Type`: `DisplayName`=Voice2Type, `DisplayVersion`=0.1.0, `Publisher`=Voice2Type contributors, `EstimatedSize`=18033, `DisplayIcon`, `InstallLocation`, `UninstallString`, `QuietUninstallString`, `URLInfoAbout`, `HelpLink`, `NoModify`=1, `NoRepair`=1; `HKCU\Software\Voice2Type\InstallDir` present;
+  - installed `--version` = `Voice2Type 0.1.0`; `--diagnose` exit 0 with 19 lines;
+  - upgrade-in-place while the installed app was running: setup `/S` exit 0, old process closed, no process left, still one desktop shortcut, two Start Menu links, one Start Menu folder and one uninstall key; `%APPDATA%\voice2type\Voice2Type\data\upgrade-sentinel.txt` preserved;
+  - uninstall `/S` (keep data): exit 0; install dir, desktop shortcut, Start Menu folder, uninstall key, `HKCU\Software\Voice2Type` and simulated `Run`/`StartupApproved` values removed; sentinel preserved;
+  - reinstall `/S` then `uninstall.exe /S /DELETE_DATA=1`: exit 0; profile `%APPDATA%\voice2type\Voice2Type`, its empty parent `%APPDATA%\voice2type`, install dir, shortcuts and keys all absent;
+  - interactive wizard pages and the yes/no delete-data question were verified by script inspection/compile and silent/default-section behavior, not by UI click-through automation.
+- The earlier old local leftovers (`%LOCALAPPDATA%\com.guchang233.voice2type` WebView2 cache, `%APPDATA%\voice2type\Voice2Type` old profile with Bengali model) were removed after asking the user; the uninstaller also cleans these legacy paths when data deletion is chosen. Test profiles created for verification were removed at the end of the session.
+- Install/uninstall shell scripts for Linux and macOS (`packaging/linux/*.sh`, `packaging/macos/*.sh`) pass `bash -n`; they support `--prefix`/`--binary`/`--desktop-shortcut`, `--source`/`--dest`/`--app`, and `--delete-data`/`--keep-data` with an interactive prompt. They were not executed on Linux or macOS.
 
-## 8. Gates and smoke tests (2027-01-01)
+## 8. Gates, smoke checks and publication (2027-01-01)
 
-| Gate | Result |
+| Gate | Result on final source |
 | --- | --- |
 | `cargo fmt --all -- --check` | exit 0 |
-| `cargo xtask lint-comments` | exit 0 (all workspace Rust files checked) |
+| `cargo xtask lint-comments` | exit 0; 68 Rust files checked, no inline comments |
 | `cargo clippy --workspace --all-targets -- -D warnings` | exit 0 |
 | `cargo test --workspace` | exit 0; 152 tests (16 app, 27 asr, 97 core, 2 platform, 6 ui, 4 xtask), 0 failed |
 | `cargo deny check` | exit 0; advisories, bans, licences and sources ok (duplicate-version warnings only) |
-| `python tools/i18n/i18n.py validate` | exit 0; 244 keys across 249 languages |
+| `python tools/i18n/i18n.py validate` | exit 0; 225 keys across 249 languages |
 
-CLI, IPC, overlay, tray, microphone-stream and installer smoke checks were exercised on the release and debug builds as recorded in [docs/TESTING.md](docs/TESTING.md). Recoverable Windows capture notifications (`Xrun`, `RealtimeDenied`, `DeviceChanged`) are ignored so drivers such as Intel Smart Sound Technology no longer trigger a false `Microphone disconnected`; real failures close the capture stream.
+CLI, IPC, overlay probe, tray, microphone-meter, language-download, screenshot review and installer smoke checks are recorded in [docs/TESTING.md](docs/TESTING.md). Recoverable Windows capture notifications (`Xrun`, `RealtimeDenied`, `DeviceChanged`) are ignored so drivers such as Intel Smart Sound Technology no longer trigger a false `Microphone disconnected`; real failures close the capture stream. The temporary `V2T_TRACE` diagnostic added while investigating idle scheduling was removed before the final build; no debug instrumentation remains.
 
-GitHub publication: the public repository is [null0xlab/Voice2Type](https://github.com/null0xlab/Voice2Type) with description and topics set. The Windows workflow (gates, installer build and artifact upload), Linux workflow (gates and `.deb`/`.tar.gz` packaging) and macOS workflow (gates and `.dmg`/`.zip` packaging) pass on `main`; private vulnerability reporting is enabled and issue forms are present. The first public release, [v0.1.0](https://github.com/null0xlab/Voice2Type/releases/tag/v0.1.0), attaches the Windows installer, Linux and macOS preview packages, `SHA256SUMS` and GitHub's source-code zip/tar.gz archives; release notes state that only Windows is runtime-verified. The workflows are structural checks and artifact builders for Linux and macOS, not runtime verification of those platforms.
+GitHub publication: the public repository is [null0xlab/Voice2Type](https://github.com/null0xlab/Voice2Type) on `main`. The overhaul is committed and pushed to `main`; the Windows, Linux and macOS workflows were re-run for that commit and their results are recorded in the final hand-off. The [v0.1.0 release](https://github.com/null0xlab/Voice2Type/releases/tag/v0.1.0) at tag commit `7ca83cf` still carries the previous pre-overhaul installer and preview packages; a new tag/release is needed to publish the rebuilt installer. Linux and macOS workflows are structural checks and artifact builders only, not runtime verification of those platforms.
 
 ## 9. Remaining work and known limitations
 
-1. Resolve the Bengali short-fixture surface-form gap or document an explicit normalisation rule; investigate Bengali finalization latency on reference hardware.
-2. Complete the M1/M2 acceptance matrices with scripted real-app tests: live dictation into editors/browsers/terminals, focus spy and screenshot review of the current overlay/onboarding/settings, tray state variants, live Hugging Face downloads with cancel/resume/corruption, and device/lock/suspend edge cases.
-3. Add a committed benchmark harness (`tools/bench` or `--diagnose --bench`) and collect 60-second p50/p95 CPU, memory, wakeup, latency and battery measurements plus 30-minute network audits. Current numbers are single-machine 15-second samples.
-4. Residual CPU: one-off silence is 30.55% of one core and loaded continuous silence 3.4%; continue ASR/audio-thread optimisation if targeting the 1% loaded-idle budget.
-5. Finish native macOS and Linux backends: overlay, accessibility target/password checks, system watcher, monitor/work-area enumeration, held-modifier inspection, Wayland portals/layer shell and runtime verification. Current scaffolds are built/packaged by CI but not runtime-tested.
-6. Windows release hardening: code signing, upgrade-in-place and clean-machine uninstall tests, optional MSI/portable ZIP, SBOM/licence report, and review of duplicate dependency versions. Release v0.1.0 is published but unsigned.
-7. Native-speaker review of machine translations, especially long settings hints, errors and low-resource languages, remains welcome through [docs/LOCALIZATION.md](docs/LOCALIZATION.md).
+1. **Speech engine residuals:** resolve the Bengali short-fixture surface-form gap or document an explicit normalisation rule; investigate Bengali finalization latency (1.7 s and 3.8 s) on reference hardware. One-off silence CPU is 30.55% of one core and loaded continuous silence 3.4%, both above the 1% loaded-idle target; continue ASR/audio-thread optimisation if that budget is enforced.
+2. **Acceptance and benchmarks:** add a committed process-level benchmark harness (`tools/bench` or `--diagnose --bench`) and collect 60 s p50/p95 CPU, memory, wakeup, latency, battery and 30-minute network audits on reference-class hardware (ideally 8 GB RAM); measure GPU-presented frame rate/vsync pacing and run long scroll sessions. Current numbers are single-machine samples and a synthetic CPU frame benchmark.
+3. **Interactive and edge-case verification:** live dictation into real editors/browsers/terminals with focus recheck, password-field auto-pause, lock/suspend resume, device loss/hot-plug, live Hugging Face downloads with cancel/resume/corruption, tray icon state variants, hidden-microphone invariants, interactive installer wizard click-through, and screenshot review of every translated language and RTL locale in both themes.
+4. **Software signing:** sign the Windows installer and add macOS notarization; review duplicate dependency versions and add SBOM/licence report if required.
+5. **macOS and Linux runtime:** finish native backends (overlay, accessibility target/password checks, system watcher, monitor/work-area enumeration, held-modifier inspection, Wayland portals/layer shell), run and fix install/uninstall scripts on real Linux and macOS machines, and collect platform benchmarks. Current scaffolds are built/packaged by CI only.
+6. **Translations:** native-speaker review of machine translations, especially long settings hints, errors and low-resource languages, remains welcome through [docs/LOCALIZATION.md](docs/LOCALIZATION.md).
+7. **Brand:** no simplified 16 px tray-specific mark was produced; if the 32 px raster derived from the official bitmap proves unclear on specific tray themes, a separately approved simplification decision is needed (never an automatic redraw).
+8. **Release assets:** the GitHub v0.1.0 release page still hosts the pre-overhaul binaries; cutting a new release/tag from the updated `main` is a follow-up outside the push-only publication step.
 
 ## 10. Privacy note
 

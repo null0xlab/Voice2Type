@@ -30,8 +30,7 @@ use crate::paths::AppPaths;
 use crate::tray::{self, TrayCommand, TrayState};
 
 const ACTIVE_TICK: Duration = Duration::from_millis(50);
-const VISIBLE_TICK: Duration = Duration::from_millis(200);
-const IDLE_TICK: Duration = Duration::from_millis(500);
+const SETTLE_WINDOW: Duration = Duration::from_millis(250);
 const ONBOARDING_SIZE: [f32; 2] = [560.0, 700.0];
 const ONBOARDING_MIN: [f32; 2] = [520.0, 580.0];
 const SETTINGS_SIZE: [f32; 2] = [780.0, 620.0];
@@ -56,6 +55,7 @@ pub struct UiHost {
     pending_command: Option<IpcCommand>,
     autostart: Option<Autostart>,
     autostart_note: Option<String>,
+    settle_until: Option<Instant>,
     shutdown_done: bool,
 }
 
@@ -74,6 +74,7 @@ impl UiHost {
         let mut controller =
             Controller::start(&cc.egui_ctx, paths, config, platform, autostart_launch)?;
         i18n::set_ui_language(&controller.config().interface_language);
+        voice2type_ui::apply_theme_preference(&cc.egui_ctx, controller.config().theme);
         voice2type_ui::install_fonts_for(&cc.egui_ctx, &controller.config().active_language);
         if let Some(warning) = startup_warning {
             crate::logging::warn(warning.clone());
@@ -100,6 +101,7 @@ impl UiHost {
             pending_command,
             autostart: None,
             autostart_note: None,
+            settle_until: None,
             shutdown_done: false,
         };
         host.setup_autostart();
@@ -478,17 +480,28 @@ impl UiHost {
         match action {
             SettingsAction::SetAutostart(enabled) => {
                 if self.apply_autostart(enabled) {
-                    self.apply_config_change(|config| config.autostart = enabled);
+                    self.apply_config_change(|config| {
+                        config.autostart = enabled;
+                        if !enabled {
+                            config.resume_continuous = false;
+                        }
+                    });
                 }
             }
             SettingsAction::SetResumeContinuous(enabled) => {
-                self.apply_config_change(|config| config.resume_continuous = enabled);
+                if enabled && self.controller.continuous_on() && self.controller.config().autostart
+                {
+                    self.apply_config_change(|config| config.resume_continuous = true);
+                } else if !enabled {
+                    self.apply_config_change(|config| config.resume_continuous = false);
+                }
             }
             SettingsAction::SetContinuous(enabled) => {
                 if enabled {
                     self.controller.enable_continuous();
                 } else {
                     self.controller.stop_continuous(true);
+                    self.apply_config_change(|config| config.resume_continuous = false);
                 }
             }
             SettingsAction::SetMicrophone(id) => self.set_microphone(id),
@@ -557,6 +570,12 @@ impl UiHost {
             SettingsAction::SetInterfaceLanguage(code) => {
                 self.set_interface_language(ctx, &code);
             }
+            SettingsAction::SetTheme(mode) => {
+                self.apply_config_change(|config| config.theme = mode);
+                voice2type_ui::apply_theme_preference(ctx, mode);
+                self.sync_overlay(ctx);
+                ctx.request_repaint();
+            }
         }
     }
 
@@ -589,7 +608,7 @@ impl UiHost {
         }
     }
 
-    fn finish_onboarding(&mut self, ctx: &egui::Context, autostart: bool, resume_continuous: bool) {
+    fn finish_onboarding(&mut self, ctx: &egui::Context, autostart: bool) {
         let autostart_applied = self.apply_autostart(autostart);
         if self.controller.meter_running() {
             self.controller.start_meter_test(false);
@@ -599,7 +618,6 @@ impl UiHost {
         let mut next = self.controller.config().clone();
         next.onboarding_complete = true;
         next.autostart = autostart_applied && autostart;
-        next.resume_continuous = resume_continuous;
         let installed = self.controller.installed_languages();
         if !installed.is_empty() && !installed.iter().any(|code| code == &next.active_language) {
             let refs: Vec<&str> = installed.iter().map(String::as_str).collect();
@@ -608,9 +626,6 @@ impl UiHost {
         next.normalize();
         self.controller.update_config(next);
         self.persist_config();
-        if resume_continuous {
-            self.controller.schedule_startup_resume();
-        }
         crate::logging::info("First-run setup completed");
         self.onboarding_mode = false;
         self.onboarding = OnboardingUi::default();
@@ -640,19 +655,20 @@ impl UiHost {
             OnboardingAction::TestMicrophone(enabled) => self.set_meter_test(enabled, true),
             OnboardingAction::SetAutostart(enabled) => {
                 if self.apply_autostart(enabled) {
-                    self.apply_config_change(|config| config.autostart = enabled);
+                    self.apply_config_change(|config| {
+                        config.autostart = enabled;
+                        if !enabled {
+                            config.resume_continuous = false;
+                        }
+                    });
                 }
-            }
-            OnboardingAction::SetResumeContinuous(enabled) => {
-                self.apply_config_change(|config| config.resume_continuous = enabled);
             }
             OnboardingAction::SetInterfaceLanguage(code) => {
                 self.set_interface_language(ctx, &code);
             }
-            OnboardingAction::Finish {
-                autostart,
-                resume_continuous,
-            } => self.finish_onboarding(ctx, autostart, resume_continuous),
+            OnboardingAction::Finish { autostart } => {
+                self.finish_onboarding(ctx, autostart);
+            }
         }
     }
 
@@ -777,19 +793,9 @@ impl UiHost {
                 continue;
             }
             match command {
-                TrayCommand::SetContinuous(_) => {
-                    if self.controller.continuous_on() {
-                        self.controller.stop_continuous(true);
-                    } else {
-                        self.controller.enable_continuous();
-                    }
-                }
-                TrayCommand::PauseResume => self.controller.pause_resume(),
-                TrayCommand::StartStopDictation => self.controller.talk_once(),
-                TrayCommand::Language(code) => self.controller.switch_language(&code),
+                TrayCommand::PauseListening => self.controller.pause_resume(),
+                TrayCommand::SwitchLanguage(code) => self.controller.switch_language(&code),
                 TrayCommand::ToggleMicVisible => self.controller.toggle_mic_visibility(),
-                TrayCommand::CopyLastTranscript => self.controller.copy_last_transcript(),
-                TrayCommand::InsertLastTranscript => self.controller.insert_last_transcript(),
                 TrayCommand::OpenSettings => self.open_settings(ctx),
                 TrayCommand::Quit => self.request_quit(ctx),
             }
@@ -925,6 +931,10 @@ impl UiHost {
         let shortcuts = shortcut_rows(&config, platform);
         let default_shortcuts = shortcuts_are_default(&config, platform);
         let dark = is_dark(ctx);
+        let system_dark = ctx
+            .system_theme()
+            .map(|theme| theme == egui::Theme::Dark)
+            .unwrap_or(dark);
         let system = SystemStatusSnapshot {
             microphone: self
                 .controller
@@ -934,7 +944,7 @@ impl UiHost {
             model: model_status(&self.controller),
             password_pause: t("Paused on password fields").to_string(),
             theme_dark: dark,
-            theme_label: if dark { t("Dark") } else { t("Light") }.to_string(),
+            theme_label: if system_dark { t("Dark") } else { t("Light") }.to_string(),
             autostart_available: self.autostart.is_some(),
             autostart_note: self.autostart_note.clone(),
             continuous_label: self.controller.continuous_label(),
@@ -1014,14 +1024,23 @@ impl eframe::App for UiHost {
                 self.hide_root(ctx);
             }
         }
-        let interval = if self.controller.needs_fast_tick() {
-            ACTIVE_TICK
-        } else if self.root_visible || self.controller.overlay_visible() {
-            VISIBLE_TICK
-        } else {
-            IDLE_TICK
-        };
-        ctx.request_repaint_after(interval);
+        let now = Instant::now();
+        if self.controller.needs_fast_tick() {
+            self.settle_until = Some(now + SETTLE_WINDOW);
+            ctx.request_repaint_after(ACTIVE_TICK);
+            return;
+        }
+        let mut next = self.controller.next_idle_deadline();
+        if let Some(settle) = self.settle_until {
+            if settle > now {
+                next = Some(next.map_or(settle, |deadline| deadline.min(settle)));
+            } else {
+                self.settle_until = None;
+            }
+        }
+        if let Some(deadline) = next {
+            ctx.request_repaint_after(deadline.saturating_duration_since(now));
+        }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {

@@ -1,20 +1,37 @@
 # Voice2Type brand guide
 
-Voice2Type's visual identity is the **Calliope lyre**: a small, precise drawing of a classical lyre whose frame, strings and upright tuning pin also read as a microphone and a text cursor. Calliope is the Greek muse of eloquence, and voice typing is modern eloquence dictated aloud. The mark is deliberately geometric so it stays legible at tray sizes.
+Voice2Type uses the official supplied **Voice2Type logo** everywhere the product is represented: the app icon, the onboarding and Settings sidebar headers, the system tray, the Windows executable resource, installer and shortcut icons, the Linux desktop entry/icon and the macOS app bundle. The logo artwork is not redrawn, recoloured, traced, cropped or reinterpreted by the project.
 
-All logo files are generated from one source of truth: `tools/brand/generate_logo.py` writes the SVG geometry in `assets/logo/svg/`, rasterises it with ImageMagick into `assets/logo/png/` and `assets/logo/monochrome/`, and packs `assets/logo/voice2type.ico` and `assets/logo/voice2type.icns`. In-app icons are drawn from the same coordinates in `crates/voice2type-ui/src/icons.rs`.
+## Official logo source
 
-## The mark
+| Property | Value |
+| --- | --- |
+| Original file | `assets/brand/voice2type-logo.webp` (byte-for-byte copy of the supplied artwork, 59,000 bytes) |
+| Format | WebP, single frame, 1024 x 1024 px |
+| Colour mode | RGB, **no alpha channel** (`alpha extrema = 255..255`) |
+| Background | Opaque white `#FFFFFF` at the corners; the tile has a deep teal body and gold lyre/waveform emblem |
+| PNG rendering | `assets/brand/voice2type-logo-1024.png` |
 
-- Canvas: `128 x 128` units, with a `4` unit inset for the app tile (`120 x 120`, corner radius `27`).
-- Frame: a semicircular bowl (`A24 24`, centre `64,60`) joined to two arms, a crossbar and short outward horns. Stroke `8.5`, round caps and joins.
-- Strings: three vertical string lines at `54.5`, `64` and `73.5`, ending at different lengths (`72`, `83`, `70`) so the shape reads as a voice/waveform as well as a lyre. Stroke `6.0`.
-- Tuning pin / cursor: an upright pin at `83.5` from `18` to `108` with short crossbars at both ends. Stroke `8.0`. It is the accent-coloured element in the light mark and doubles as a text cursor.
-- The mark is never rotated, mirrored, outlined, stroked with a drop shadow, or placed inside another shape.
+Because the source is RGB with a white background, every rasterised icon is an opaque rounded tile rather than a transparent cut-out. On dark taskbars, dark trays or dark UI surfaces the tile keeps its own white corners, which is expected and intentional: the source is never keyed, masked or re-tinted. The source is 1024 x 1024 px, well above the 256 px minimum, so no low-resolution warning applies.
+
+At **16 px** the tile still reads as a distinct dark-teal badge with the gold lyre/headphone-shaped emblem and central waveform; it is recognisable at 100% and 400% zoom. No simplified monochrome tray variant is shipped, so the tray uses the same official artwork at 16-32 px (state is conveyed by the tray tooltip and menu, and the floating microphone keeps its own shape-plus-colour state glyphs). At **32 px and above** the emblem and waveform are clearly legible.
+
+`tools/brand/generate_logo.py` reads the official source, copies it unchanged into `assets/brand/`, and only downsamples with Lanczos resampling to produce:
+
+| File | Use |
+| --- | --- |
+| `assets/brand/voice2type-logo.webp` | Official source artwork, byte-for-byte copy |
+| `assets/brand/voice2type-logo-1024.png` | Lossless 1024 px rendering for documentation and high-DPI use |
+| `assets/logo/png/voice2type-{16,24,32,48,64,128,256,512,1024}.png` | App tile rasters |
+| `assets/logo/png/voice2type-32.rgba`, `voice2type-64.rgba` | Raw RGBA buffers embedded by `voice2type-ui` for the 32 px tray icon and 64 px sidebar logo |
+| `assets/logo/voice2type.ico` | Windows executable resource, installer, shortcuts (16, 24, 32, 48, 64, 128 and 256 px entries) |
+| `assets/logo/voice2type.icns` | macOS application bundle (16-1024 px PNG-based entries) |
+
+The previous vector "Calliope lyre" artwork, SVG masters, monochrome exports and `voice2type-mark-*` rasters were removed. In-app state glyphs (outlined microphone, filled waveform, pause bars, warning triangle) are UI controls drawn in `crates/voice2type-ui/src/icons.rs` and `overlay.rs`; they are not brand logo variants.
 
 ## Colour palette (Aegean)
 
-The interface uses the Aegean palette exactly. Accent gold is reserved for the logo's tuning pin, tiny highlights and active selection marks; it is never used for large filled surfaces or body text. Primary teal carries interactive controls and the listening/processing microphone states.
+The interface uses one token set for Light and Dark, and themes are applied instantly without restart. Accent gold is reserved for small highlights and active selection marks; it is never used for large filled surfaces or body text. Primary teal carries interactive controls and the listening/processing microphone states.
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
@@ -23,14 +40,14 @@ The interface uses the Aegean palette exactly. Accent gold is reserved for the l
 | surface_raised | `#FFFFFF` | `#25282C` | Raised controls |
 | surface_sunken | `#F2EEE7` | `#0E0F11` | Inputs and wells |
 | border | `#E4DED4` | `#30343A` | Hairline dividers and card edges |
-| border_strong | `#C6BEB0` | `#4A5058` | Emphasised boundaries |
+| border_strong | `#9C9486` | `#626A74` | Emphasised boundaries |
 | text | `#1C1B1A` | `#F2EFE9` | Primary text |
 | text_muted | `#6B6760` | `#A5A29B` | Secondary text |
 | text_faint | `#706B63` | `#94918A` | Tertiary text, still AA on surfaces |
 | primary | `#1F4E5F` | `#6FB3C4` | Primary actions, focus, active mic |
 | primary_hover | `#183E4D` | `#87C6D5` | Hover state |
 | on_primary | `#FFFFFF` | `#0C1A20` | Text on primary |
-| accent | `#B08D57` | `#CFA96E` | Lyre tuning pin, small highlights only |
+| accent | `#B08D57` | `#CFA96E` | Small highlights and selection marks |
 | accent_soft | `#F4EDE1` | `#372F23` | Quiet accent wash |
 | danger | `#B93E34` | `#F08B80` | Errors and destructive actions |
 | success | `#2D6B50` | `#7CC4A0` | Verified and success states |
@@ -44,46 +61,21 @@ The interface uses the Aegean palette exactly. Accent gold is reserved for the l
 | menu_bg / menu_hover | `#FFFFFF` / `#ECF2F2` | `#25282C` / `#2D3C41` | Microphone context menu |
 | shadow | `#1C1B1A` | `#000000` | Soft elevation only |
 
-Light and dark surfaces keep WCAG 2.2 AA contrast for text and control labels, checked by the `theme::tests` contrast assertions in `crates/voice2type-ui/src/theme.rs`. State colours differ by **shape and colour**: Idle is a small dot/ring, Listening is a filled teal disc with sound-wave arcs, Processing is an animated ring of dots, Paused is two pause bars, and Error is an exclamation triangle. Do not rely on hue alone.
+The theme preference is **System** (default), **Light** or **Dark**. Light and dark surfaces keep WCAG 2.2 AA contrast for text and control labels, checked by the `theme::tests` contrast assertions in `crates/voice2type-ui/src/theme.rs`. Microphone states differ by **shape and colour**: Idle is an outlined circle with a microphone glyph, Listening is a filled disc with an animated five-bar waveform and a soft pulse ring, Processing is an animated ring of dots, Paused is a pause icon, and Error is a warning triangle. Do not rely on hue alone.
 
 ### Radii and spacing
 
 - `RADIUS_SMALL = 6`, `RADIUS_CONTROL = 8`, `RADIUS_CARD = 12`.
-- Item spacing `10 x 9`, button padding `14 x 7`, minimum interactive size `40 x 30`, scrollbar `8` wide.
-- Type scale: heading `22`, body/button `14`, small `12.5` (sans-serif system font).
+- Settings uses a native title bar, a `240 px` left sidebar with the logo, app name and four line-icon destinations (General, Shortcuts, Languages, Appearance), `32 px` page margins and title inset, and `8 px` base spacing.
+- Floating microphone sizes: `32 px` (Small), `40 px` (Medium, default) and `52 px` (Large) logical pixels; it is draggable, never activates or takes focus, and can be hidden.
+- Type scale: page title `32`, section title `16-18`, body/button `14`, small `12.5` (sans-serif system font).
 
-## Logo files and minimum sizes
+## Logo usage
 
-| File | Use | Minimum |
-| --- | --- | --- |
-| `assets/logo/svg/voice2type-app-icon.svg` | Master app tile on light surfaces (`#FAF8F4` tile, teal frame, gold strings/pin) | vector |
-| `assets/logo/svg/voice2type-app-icon-dark.svg` | App tile for dark surfaces | vector |
-| `assets/logo/svg/voice2type-mark-light.svg` / `mark-dark.svg` | Transparent mark for light/dark backgrounds | vector |
-| `assets/logo/svg/voice2type-mono-black.svg` / `mono-white.svg` | One-colour print/watermark | vector |
-| `assets/logo/png/voice2type-{16,24,32,48,64,128,256,512,1024}.png` | App tile rasters | 16 px |
-| `assets/logo/png/voice2type-mark-*.png` | Transparent mark rasters | 24 px |
-| `assets/logo/monochrome/voice2type-mono-*.png` | Monochrome mark | 16 px |
-| `assets/logo/monochrome/voice2type-tray-template-*.png` | macOS template tray icons | 16 px |
-| `assets/logo/voice2type.ico` | Windows executable, installer, shortcuts (16-256 px) | 16 px |
-| `assets/logo/voice2type.icns` | macOS application bundle | 16 px |
-
-At **16 px** the mark is rendered without the tile (see `state_icon` and the monochrome files). Only the bowl, crossbar and the three upright lines survive; strings are omitted if they would fall below one physical pixel. Verify a 16 px export by viewing it at 100% and 400%: the silhouette must still read as a lyre/microphone distinct from the five microphone state glyphs. At **24 px and above** the full mark including the three strings and tuning pin is used; the tray icon uses the mono or state-coloured lyre.
-
-## Clear space and placement
-
-- Clear space around the app tile: at least `12` units (about 10% of the tile width) on every side.
-- Clear space around the bare mark: the height of the tuning pin's end cap (`8` units).
-- Minimum display size: `16 px` for favicon/tray use, `24 px` for the bare mark, `32 px` for the app tile.
-- Keep the mark upright and centred. On dark wallpapers use the dark app tile; never place the light tile on a dark background without its tile.
-
-## Don'ts
-
-- Don't recolour the mark with arbitrary gradients, duotones or photographic textures.
-- Don't add glows, outer strokes, bevels or drop shadows to the lyre itself (the tile may use only the soft shadow token when displayed as a floating app icon).
-- Don't stretch, rotate, mirror, crop or redraw the strings by hand; edit `tools/brand/generate_logo.py` and regenerate every export.
-- Don't use accent gold for body text, large buttons, charts or status fills.
-- Don't replace the five microphone state icons with colour-only variants of the lyre.
-- Don't bundle fonts in the logo folder or change the logo to resemble another product's microphone mark.
+- Minimum display size: `16 px` for tray/shortcut icons, `24 px` for the sidebar mark, `32 px` for app icons.
+- Keep the logo upright and centred, preserving the square aspect ratio and the source's white background. Do not crop to the teal tile, add a transparency mask, add shadows, outlines, glows, gradients or text overlays.
+- Use the logo in the onboarding and Settings sidebar headers, tray icon, executable resource, installer and shortcut icons, Linux desktop icon and macOS bundle; the whole bitmap is used, never a redrawn approximation.
+- Alternative brand marks, monochrome stencils or AI-regenerated variations are not used.
 
 ## Regenerating
 
@@ -91,4 +83,4 @@ At **16 px** the mark is rendered without the tile (see `state_icon` and the mon
 python tools/brand/generate_logo.py
 ```
 
-Requires Python 3.12+ and ImageMagick 7 (`magick`). The script rewrites every file under `assets/logo/`. Commit the generated assets together with any geometry change so code and installer stay in sync.
+By default the generator reads `assets/brand/voice2type-logo.webp`, the committed byte-for-byte copy of the official artwork. Pass `--source PATH` to refresh from another copy of the same official file. Requires Python 3.12+ with Pillow (`PIL`). The script rewrites the derived files under `assets/logo/` and `assets/brand/`; commit them together with any code or installer change so the executable resource, sidebar logo, tray icon and installer stay in sync.

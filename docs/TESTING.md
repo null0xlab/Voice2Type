@@ -58,15 +58,18 @@ Add tests next to the behavior you change. Pure rules belong in `voice2type-core
 
 ## Installer verification
 
-Built with NSIS 3.11 using `makensis /V2 packaging\windows\voice2type.nsi` from the repository root after `cargo build --release`. The installer is written to `dist\windows\Voice2Type-Setup-0.1.0.exe` and is ignored by git. The 2027-01-01 verification covered:
+Built with NSIS 3.11 using `makensis /V2 packaging\windows\voice2type.nsi` from the repository root after `cargo build --release`. The installer is written to `dist\windows\Voice2Type-Setup-0.1.0.exe` and is ignored by git. The final 2027-01-01 verification (overhaul build) covered:
 
-- **Artifact:** about 8 MB (well under the 20 MB target); the release executable is about 18.8 MB and has no bundled speech models.
-- **Silent install** (`Voice2Type-Setup-0.1.0.exe /S`): exit code 0. Installed `%LOCALAPPDATA%\Programs\Voice2Type\voice2type.exe` and `uninstall.exe`, created `Voice2Type.lnk` and `Uninstall Voice2Type.lnk` in the Start Menu folder, and wrote per-user uninstall registry values (`DisplayName`, `DisplayVersion`, `Publisher`, `InstallLocation`, `UninstallString`, `EstimatedSize`). No administrator rights were needed.
-- **Profile preservation on install:** an existing schema 2 `%APPDATA%\voice2type\Voice2Type\config\config.toml` was unchanged after installation.
-- **Installed binary:** `voice2type.exe --version` printed `Voice2Type 0.1.0`; launching it stayed running (~89.5 MB working set), `--diagnose` exited 0 and printed paths/language/overlay diagnostics, and `--quit` stopped it cleanly. The schema 2 profile loaded with the new in-memory defaults and was preserved on disk.
-- **Silent uninstall** (`uninstall.exe /S`): exit code 0. Removed the install directory, Start Menu folder and installer registry keys. The user profile `config.toml` hash and three installed model files were unchanged.
+- **Artifact:** 7,994,288 bytes (7.99 MB, well under the 20 MB target); the embedded release executable is 18,267,136 bytes (18.27 MB). A 7z listing shows only the NSIS plugin payload under `$PLUGINSDIR`, `voice2type.exe` and `uninstall.exe` - no speech models or other data.
+- **Silent install** (`Voice2Type-Setup-0.1.0.exe /S`): exit code 0. Installed `%LOCALAPPDATA%\Programs\Voice2Type\voice2type.exe` and `uninstall.exe`; created the Start Menu folder `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Voice2Type` with `Voice2Type.lnk` and `Uninstall Voice2Type.lnk` (both targeting the installed binaries and embedding the official logo icon), and the desktop shortcut `Voice2Type.lnk` from the default-checked "Create desktop shortcut" section. Wrote `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Voice2Type` values (`DisplayName`=Voice2Type, `DisplayVersion`=0.1.0, `Publisher`=Voice2Type contributors, `EstimatedSize`=18033 KiB, `DisplayIcon`, `InstallLocation`, `UninstallString`, `QuietUninstallString`, `URLInfoAbout`, `HelpLink`, `NoModify`=1, `NoRepair`=1) and `HKCU\Software\Voice2Type\InstallDir`. No administrator rights were needed.
+- **Installed binary:** `voice2type.exe --version` printed `Voice2Type 0.1.0` and `--diagnose` exited 0 with 19 lines of path, language, overlay and instance diagnostics (captured via stream redirection because the release binary is GUI-subsystem).
+- **Upgrade in place with the app running:** launched the installed app, then ran setup `/S` again. Exit code 0; setup closed the running process (no `voice2type` process remained), replaced the files and registry values, and left exactly one desktop shortcut, two Start Menu shortcuts, one Start Menu folder and one uninstall key. A sentinel file in `%APPDATA%\voice2type\Voice2Type\data` was preserved.
+- **Silent uninstall keeping data** (`uninstall.exe /S`): exit code 0. Removed the install directory, desktop shortcut, Start Menu folder, uninstall registry key, `HKCU\Software\Voice2Type`, and the legacy `Run`/`StartupApproved` value names when present. The user profile and sentinel file were preserved.
+- **Silent uninstall deleting data** (`uninstall.exe /S /DELETE_DATA=1` after a reinstall): exit code 0. Removed the install directory, shortcuts, registry keys, `%APPDATA%\voice2type\Voice2Type`, its empty parent `%APPDATA%\voice2type`, and any leftover `%LOCALAPPDATA%\com.guchang233.voice2type` from the earlier WebView2-based build.
+- **Interactive wizard:** the Welcome, Directory, Components (with the desktop shortcut section selected by default), Install and Finish pages, and the uninstaller's yes/no "delete downloaded models and settings" prompt, were verified by compiling the script and exercising the silent/default behavior. The wizard pages were not clicked through with UI automation; the delete-data branch was exercised with `/DELETE_DATA=1`. The Start Menu and Programs and Features entry icon is the official logo embedded in the exe resource.
+- **Earlier-pass checks retained:** schema 2 config preservation on install and in-memory migration to schema 3; per-user registration without elevation.
 
-The installer is unsigned. Windows SmartScreen may warn when running a downloaded copy; verify the source or build it yourself. Upgrade-in-place and clean-machine testing are still open.
+The installer is unsigned. Windows SmartScreen may warn when running a downloaded copy; verify the source or build it yourself.
 
 ## Manual Windows smoke checks
 
@@ -135,7 +138,15 @@ Repeat for `--help` and `--diagnose`; confirm `--bogus` exits 2. Launch the rele
 
 ### Performance harness
 
-The 2027-01-01 before/after numbers in [benchmarks/2027-01-01-windows-x86_64.md](benchmarks/2027-01-01-windows-x86_64.md) were collected with a temporary PowerShell harness (`%TEMP%\v2t-bench.ps1`, not committed). It launches a resident or `--settings` instance, waits for the target window, samples `TotalProcessorTime`, working set, private bytes and thread count, and stops the app with `--quit`. Scenarios cover warm startup-to-window, hidden idle with mic visible or hidden, settings visible idle, continuous silence (`--autostart` with `resume_continuous = true`) and one-off silence (`--trigger`). The harness is not a substitute for a committed `tools/bench` runner with 60-second p50/p95 runs.
+The 2027-01-01 process-level before/after numbers in [benchmarks/2027-01-01-windows-x86_64.md](benchmarks/2027-01-01-windows-x86_64.md) were collected with temporary PowerShell/Python harnesses (`%TEMP%\v2t-bench.ps1` and ad-hoc scripts, not committed). They launch a resident or `--settings` instance, wait for the target window, sample `TotalProcessorTime`, working set, private bytes and thread count, and stop the app with `--quit`. Scenarios cover warm startup-to-window, hidden idle with mic visible or hidden, settings visible idle, continuous silence (`--autostart` with `resume_continuous = true`) and one-off silence (`--trigger`). The final visible-idle samples discarded any window in which the physical pointer moved, because pointer movement generates input events; see the benchmark record.
+
+The synthetic Settings UI frame benchmark is committed as `crates/voice2type-ui/examples/ui_bench.rs`:
+
+```powershell
+cargo run --release -p voice2type-ui --example ui_bench
+```
+
+It measures `ctx.run_ui` plus tessellation for idle General rendering, scrolling the Languages list, clicking all four sidebar pages, resizing the Languages page and opening its secondary menu, printing mean/p50/p95/max frame CPU. Set `V2T_BENCH_REPAINT=1` to print egui's requested repaint delay per frame. It does not measure GPU presentation or display frame pacing. Neither harness is a substitute for a committed `tools/bench` runner with 60-second p50/p95 process runs.
 
 ## M0 probe binaries
 
@@ -178,11 +189,11 @@ The following are known verification gaps rather than passing tests:
 
 - Live model downloads from Hugging Face: catalog search, multi-select queue, live progress, cancel and resume across restart, corrupt checksum rejection against a real server, removal, and manual import.
 - End-to-end dictation into real editors, browsers and terminals, including focus recheck, pending transcript handling and automatic pause in password fields.
-- Full focus-spy test of the actual app overlay across show, menu, submenu, drag and bubble while another window holds focus, and visual screenshot review of the five-tab settings/onboarding in light/dark themes and RTL/complex-script languages.
+- Full focus-spy test of the actual app overlay across show, menu, submenu, drag and bubble while another window holds focus, and visual screenshot review of every translated language; the four-page settings window and onboarding were reviewed in Light and Dark themes on Windows and the sidebar, Languages list, General, Shortcuts and Appearance pages, floating microphone states and tray menu were exercised.
 - Tray icon state variants and hidden-microphone invariant checks.
 - Continuous-listening edge cases: device loss and hot-plug, lock/suspend and resume, user pause survival, no-indicator refusal.
 - Committed performance harness, 60-second p50/p95 runs, wakeups, battery, latency and 30-minute network audits from PLAN section 10. Current single-machine measurements are in `docs/benchmarks/`.
-- Installer upgrade-in-place, clean-machine install, code signing and notarization.
+- Interactive installer/uninstaller wizard click-through (silent install, upgrade-in-place, keep-data and delete-data uninstall were exercised programmatically), code signing and notarization, and the interactive microphone-meter/theme/interface-language controls inside the real window beyond the screenshot review.
 - macOS, Linux X11 and Wayland runtime behavior. CI compiles and packages the scaffold, but nothing there is runtime-verified.
 
 See [../IMPLEMENTATION_LOG.md](../IMPLEMENTATION_LOG.md) for the current open-issue list.

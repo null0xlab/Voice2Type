@@ -24,7 +24,8 @@ Interface fonts are not bundled. Voice2Type reads system fonts at runtime so
 that text in any supported script renders with the fonts already installed by
 the operating system.
 
-The Calliope lyre logo, application icons and tray glyphs under assets/logo
-and in voice2type-ui are original project artwork covered by the MIT License.
-They are generated from the SVG geometry and drawing code in tools/brand and
-crates/voice2type-ui.
+The Voice2Type logo artwork in assets/brand and the icon files under
+assets/logo are project branding derived only by resizing the supplied official
+artwork; they are distributed under the MIT License together with the
+application. The in-app state glyphs and interface icons drawn in
+crates/voice2type-ui are original project artwork covered by the same license.

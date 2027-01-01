@@ -5,17 +5,13 @@ use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuIt
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use voice2type_core::catalog;
 use voice2type_core::i18n::{t, tf};
-use voice2type_ui::{MicState, state_icon};
+use voice2type_ui::{MicState, app_icon};
 
 use crate::controller::Controller;
 
-const ID_CONTINUOUS: &str = "continuous";
-const ID_PAUSE_RESUME: &str = "pause_resume";
-const ID_DICTATION: &str = "dictation";
+const ID_PAUSE_LISTENING: &str = "pause_listening";
 const ID_MIC_VISIBLE: &str = "mic_visible";
-const ID_COPY_LAST: &str = "copy_last";
-const ID_INSERT_LAST: &str = "insert_last";
-const ID_SETTINGS: &str = "settings";
+const ID_OPEN_SETTINGS: &str = "open_settings";
 const ID_QUIT: &str = "quit";
 const ID_LANGUAGE_PREFIX: &str = "lang:";
 const TRAY_ICON_PX: u32 = 32;
@@ -29,13 +25,9 @@ pub enum TrayEvent {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TrayCommand {
-    SetContinuous(bool),
-    PauseResume,
-    StartStopDictation,
-    Language(String),
+    PauseListening,
+    SwitchLanguage(String),
     ToggleMicVisible,
-    CopyLastTranscript,
-    InsertLastTranscript,
     OpenSettings,
     Quit,
 }
@@ -82,17 +74,13 @@ pub fn drain_tray_events() -> Vec<TrayCommand> {
     while let Ok(event) = rx.try_recv() {
         match event {
             TrayEvent::Menu(id) => match id.as_str() {
-                ID_CONTINUOUS => commands.push(TrayCommand::SetContinuous(true)),
-                ID_PAUSE_RESUME => commands.push(TrayCommand::PauseResume),
-                ID_DICTATION => commands.push(TrayCommand::StartStopDictation),
+                ID_PAUSE_LISTENING => commands.push(TrayCommand::PauseListening),
                 ID_MIC_VISIBLE => commands.push(TrayCommand::ToggleMicVisible),
-                ID_COPY_LAST => commands.push(TrayCommand::CopyLastTranscript),
-                ID_INSERT_LAST => commands.push(TrayCommand::InsertLastTranscript),
-                ID_SETTINGS => commands.push(TrayCommand::OpenSettings),
+                ID_OPEN_SETTINGS => commands.push(TrayCommand::OpenSettings),
                 ID_QUIT => commands.push(TrayCommand::Quit),
                 other => {
                     if let Some(code) = other.strip_prefix(ID_LANGUAGE_PREFIX) {
-                        commands.push(TrayCommand::Language(code.to_string()));
+                        commands.push(TrayCommand::SwitchLanguage(code.to_string()));
                     }
                 }
             },
@@ -104,8 +92,8 @@ pub fn drain_tray_events() -> Vec<TrayCommand> {
     commands
 }
 
-pub fn icon_for_state(state: MicState) -> Result<Icon, String> {
-    let image = state_icon(state, TRAY_ICON_PX);
+pub fn icon_for_state(_state: MicState) -> Result<Icon, String> {
+    let image = app_icon(TRAY_ICON_PX);
     Icon::from_rgba(image.rgba, image.width, image.height)
         .map_err(|error| format!("could not create the tray icon: {error}"))
 }
@@ -113,39 +101,27 @@ pub fn icon_for_state(state: MicState) -> Result<Icon, String> {
 pub struct TrayState {
     tray: TrayIcon,
     menu: Option<Menu>,
-    continuous: CheckMenuItem,
-    pause_resume: MenuItem,
-    dictation: MenuItem,
+    open_settings: MenuItem,
+    pause_listening: MenuItem,
     language_menu: Submenu,
     mic_visible: MenuItem,
-    copy_last: MenuItem,
-    insert_last: MenuItem,
-    settings: MenuItem,
     quit: MenuItem,
     last_state: Option<MicState>,
     last_tooltip: String,
-    last_cont_on: Option<bool>,
     last_pause_label: String,
-    last_dictation_label: String,
+    last_pause_enabled: Option<bool>,
     last_mic_label: String,
     last_languages_key: String,
-    last_has_transcript: Option<bool>,
     last_ui_language: String,
 }
 
 impl TrayState {
     pub fn new(state: MicState, tooltip: &str) -> Result<Self, String> {
-        let continuous =
-            CheckMenuItem::with_id(ID_CONTINUOUS, t("Continuous listening"), true, false, None);
-        let pause_resume =
-            MenuItem::with_id(ID_PAUSE_RESUME, t("Pause continuous listening"), true, None);
-        let dictation = MenuItem::with_id(ID_DICTATION, t("Start dictation"), true, None);
-        let language_menu = Submenu::new(t("Language"), true);
-        let mic_visible = MenuItem::with_id(ID_MIC_VISIBLE, t("Hide microphone"), true, None);
-        let copy_last = MenuItem::with_id(ID_COPY_LAST, t("Copy last transcript"), true, None);
-        let insert_last =
-            MenuItem::with_id(ID_INSERT_LAST, t("Insert last transcript"), true, None);
-        let settings = MenuItem::with_id(ID_SETTINGS, t("Settings..."), true, None);
+        let open_settings = MenuItem::with_id(ID_OPEN_SETTINGS, t("Open Settings"), true, None);
+        let pause_listening =
+            MenuItem::with_id(ID_PAUSE_LISTENING, t("Pause Listening"), true, None);
+        let language_menu = Submenu::new(t("Switch Language"), true);
+        let mic_visible = MenuItem::with_id(ID_MIC_VISIBLE, t("Hide Mic"), true, None);
         let quit = MenuItem::with_id(ID_QUIT, t("Quit"), true, None);
         let menu = Menu::new();
         let icon = icon_for_state(state)?;
@@ -159,26 +135,20 @@ impl TrayState {
         let mut state = Self {
             tray,
             menu: None,
-            continuous,
-            pause_resume,
-            dictation,
+            open_settings,
+            pause_listening,
             language_menu,
             mic_visible,
-            copy_last,
-            insert_last,
-            settings,
             quit,
             last_state: Some(state),
             last_tooltip: tooltip.to_string(),
-            last_cont_on: None,
             last_pause_label: String::new(),
-            last_dictation_label: String::new(),
+            last_pause_enabled: None,
             last_mic_label: String::new(),
             last_languages_key: String::new(),
-            last_has_transcript: None,
             last_ui_language: voice2type_core::i18n::ui_language().code.to_string(),
         };
-        state.rebuild_menu(true, false);
+        state.rebuild_menu();
         Ok(state)
     }
 
@@ -193,29 +163,16 @@ impl TrayState {
         }
     }
 
-    fn rebuild_menu(&mut self, continuous_on: bool, has_transcript: bool) {
+    fn rebuild_menu(&mut self) {
         let menu = Menu::new();
-        let _ = menu.append(&self.continuous);
-        if continuous_on {
-            let _ = menu.append(&self.pause_resume);
-        } else {
-            let _ = menu.append(&self.dictation);
-        }
-        let _ = menu.append(&PredefinedMenuItem::separator());
+        let _ = menu.append(&self.open_settings);
+        let _ = menu.append(&self.pause_listening);
         let _ = menu.append(&self.language_menu);
-        let _ = menu.append(&PredefinedMenuItem::separator());
         let _ = menu.append(&self.mic_visible);
-        if has_transcript {
-            let _ = menu.append(&self.copy_last);
-            let _ = menu.append(&self.insert_last);
-        }
         let _ = menu.append(&PredefinedMenuItem::separator());
-        let _ = menu.append(&self.settings);
         let _ = menu.append(&self.quit);
         self.tray.set_menu(Some(Box::new(menu.clone())));
         self.menu = Some(menu);
-        self.last_cont_on = Some(continuous_on);
-        self.last_has_transcript = Some(has_transcript);
     }
 
     fn rebuild_languages(&mut self, languages: &[String], active: &str) {
@@ -244,14 +201,10 @@ impl TrayState {
         let ui_code = voice2type_core::i18n::ui_language().code.to_string();
         if self.last_ui_language != ui_code {
             self.last_ui_language = ui_code;
-            self.continuous.set_text(t("Continuous listening"));
-            self.language_menu.set_text(t("Language"));
-            self.copy_last.set_text(t("Copy last transcript"));
-            self.insert_last.set_text(t("Insert last transcript"));
-            self.settings.set_text(t("Settings..."));
+            self.open_settings.set_text(t("Open Settings"));
+            self.language_menu.set_text(t("Switch Language"));
             self.quit.set_text(t("Quit"));
             self.last_pause_label.clear();
-            self.last_dictation_label.clear();
             self.last_mic_label.clear();
             self.last_languages_key.clear();
             self.last_tooltip.clear();
@@ -274,37 +227,24 @@ impl TrayState {
             self.last_tooltip = tooltip;
         }
         let continuous_on = controller.continuous_on();
-        let has_transcript = controller.has_transcript();
-        if self.last_cont_on != Some(continuous_on)
-            || self.last_has_transcript != Some(has_transcript)
-        {
-            self.rebuild_menu(continuous_on, has_transcript);
-        }
-        if self.continuous.is_checked() != continuous_on {
-            self.continuous.set_checked(continuous_on);
-        }
-        let pause_label = if controller.continuous_paused() || state == MicState::Paused {
-            t("Resume continuous listening")
+        let pause_label = if continuous_on && controller.continuous_paused() {
+            t("Resume Listening")
         } else {
-            t("Pause continuous listening")
+            t("Pause Listening")
         };
         if self.last_pause_label != pause_label {
-            self.pause_resume.set_text(pause_label);
+            self.pause_listening.set_text(pause_label);
             self.last_pause_label = pause_label.to_string();
         }
-        let dictation_label = if controller.one_off_listening() {
-            t("Stop dictation")
-        } else {
-            t("Start dictation")
-        };
-        if self.last_dictation_label != dictation_label {
-            self.dictation.set_text(dictation_label);
-            self.last_dictation_label = dictation_label.to_string();
+        let pause_enabled = continuous_on;
+        if self.last_pause_enabled != Some(pause_enabled) {
+            self.pause_listening.set_enabled(pause_enabled);
+            self.last_pause_enabled = Some(pause_enabled);
         }
         let mic_label = if controller.config().mic_visible {
-            t("Hide microphone")
+            t("Hide Mic")
         } else {
-            t("Show microphone")
+            t("Show Mic")
         };
         if self.last_mic_label != mic_label {
             self.mic_visible.set_text(mic_label);

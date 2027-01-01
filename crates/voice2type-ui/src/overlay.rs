@@ -80,10 +80,10 @@ impl Default for OverlayModel {
 
 impl OverlayModel {
     pub fn pause_row_label(&self) -> &'static str {
-        if !self.continuous_on || !self.continuous_paused {
-            t("Pause continuous listening")
+        if self.continuous_on && self.continuous_paused {
+            t("Resume Listening")
         } else {
-            t("Resume continuous listening")
+            t("Pause Listening")
         }
     }
 
@@ -384,10 +384,10 @@ pub fn compute_layout(
         );
         let menu_rect = Rect::from_min_size(Pos2::new(left, top), Vec2::new(MENU_WIDTH, menu_h));
         let labels = [
-            t("Language").to_string(),
+            t("Switch Language").to_string(),
             model.pause_row_label().to_string(),
-            t("Hide microphone").to_string(),
-            t("Settings...").to_string(),
+            t("Hide Mic").to_string(),
+            t("Open Settings").to_string(),
             t("Quit").to_string(),
         ];
         let enabled = [true, model.pause_row_enabled(), true, true, true];
@@ -604,13 +604,27 @@ fn paint_circle(
         r + 0.8,
         with_alpha(palette.shadow, 0.20 * opacity),
     );
-    painter.circle_filled(center, r, with_alpha(color, opacity));
-    painter.circle_stroke(
-        center,
-        (r - 0.5).max(1.0),
-        Stroke::new(1.0, with_alpha(Color32::WHITE, 0.10 * opacity)),
-    );
-    let glyph = with_alpha(palette.glyph_on(model.state), opacity);
+    let outlined = model.state == MicState::Idle;
+    if outlined {
+        painter.circle_filled(center, r, with_alpha(palette.surface, opacity));
+        painter.circle_stroke(
+            center,
+            (r - 1.2).max(1.0),
+            Stroke::new(2.2, with_alpha(color, opacity)),
+        );
+    } else {
+        painter.circle_filled(center, r, with_alpha(color, opacity));
+        painter.circle_stroke(
+            center,
+            (r - 0.5).max(1.0),
+            Stroke::new(1.0, with_alpha(Color32::WHITE, 0.10 * opacity)),
+        );
+    }
+    let glyph = if outlined {
+        with_alpha(color, opacity)
+    } else {
+        with_alpha(palette.glyph_on(model.state), opacity)
+    };
     paint_glyph(painter, model.state, center, d, glyph, model.time_seconds);
 }
 
@@ -626,7 +640,7 @@ pub fn paint_glyph(
     let cx = center.x;
     let cy = center.y;
     match state {
-        MicState::Idle | MicState::Listening => {
+        MicState::Idle => {
             let body_w = 15.5 * u;
             let body = Rect::from_min_max(
                 Pos2::new(cx - body_w * 0.5, cy - 25.0 * u),
@@ -657,31 +671,18 @@ pub fn paint_glyph(
                 ],
                 Stroke::new(stroke_width, color),
             );
-            if state == MicState::Idle {
-                painter.line_segment(
-                    [
-                        Pos2::new(cx - 24.0 * u, cy + 24.0 * u),
-                        Pos2::new(cx + 24.0 * u, cy - 24.0 * u),
-                    ],
-                    Stroke::new((6.0 * u).max(1.6), color),
-                );
-            } else {
-                for radius in [27.0_f32, 35.0_f32] {
-                    for (start, end) in [(-0.28 * PI, 0.28 * PI), (0.72 * PI, 1.28 * PI)] {
-                        let mut wave = Vec::new();
-                        for step in 0..=12 {
-                            let angle = start + (end - start) * step as f32 / 12.0;
-                            wave.push(Pos2::new(
-                                cx + radius * u * angle.cos(),
-                                cy - 2.0 * u + radius * u * angle.sin(),
-                            ));
-                        }
-                        painter.add(Shape::line(
-                            wave,
-                            PathStroke::new((4.6 * u).max(1.2), color),
-                        ));
-                    }
-                }
+        }
+        MicState::Listening => {
+            let heights = [4.0_f32, 7.2, 10.4, 6.4, 4.4];
+            let bar_w = (3.6 * u).max(1.5);
+            let radius = CornerRadius::same((bar_w * 0.5) as u8);
+            for (index, base) in heights.iter().enumerate() {
+                let offset = (index as f32 - 2.0) * (7.6 * u);
+                let wobble = 1.0 - 0.22 * ((time * 5.2) + index as f32 * 0.85).sin();
+                let height = (base * u * 2.0 * wobble).max(bar_w * 1.4);
+                let bar =
+                    Rect::from_center_size(Pos2::new(cx + offset, cy), Vec2::new(bar_w, height));
+                painter.rect_filled(bar, radius, color);
             }
         }
         MicState::Processing => {
@@ -717,13 +718,20 @@ pub fn paint_glyph(
             painter.rect_filled(right, corner, color);
         }
         MicState::Error => {
-            let bar_w = (8.5 * u).max(2.0);
+            let top = Pos2::new(cx, cy - 21.0 * u);
+            let left = Pos2::new(cx - 21.0 * u, cy + 17.0 * u);
+            let right = Pos2::new(cx + 21.0 * u, cy + 17.0 * u);
+            let stroke = (5.0 * u).max(1.8);
+            let mut outline = Vec::with_capacity(4);
+            outline.extend([left, top, right, left]);
+            painter.add(Shape::line(outline, PathStroke::new(stroke, color)));
+            let bar_w = (4.4 * u).max(1.8);
             let bar = Rect::from_min_max(
-                Pos2::new(cx - bar_w * 0.5, cy - 20.0 * u),
-                Pos2::new(cx + bar_w * 0.5, cy + 3.5 * u + bar_w * 0.5),
+                Pos2::new(cx - bar_w * 0.5, cy - 7.5 * u),
+                Pos2::new(cx + bar_w * 0.5, cy + 4.5 * u),
             );
             painter.rect_filled(bar, CornerRadius::same((bar_w * 0.5) as u8), color);
-            painter.circle_filled(Pos2::new(cx, cy + 18.0 * u), 5.0 * u, color);
+            painter.circle_filled(Pos2::new(cx, cy + 10.5 * u), (2.5 * u).max(1.4), color);
         }
     }
 }

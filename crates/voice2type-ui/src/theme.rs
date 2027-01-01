@@ -6,6 +6,7 @@ use egui::{
     Stroke, TextStyle, ThemePreference,
 };
 
+use voice2type_core::config::ThemeMode;
 use voice2type_core::i18n;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,7 +93,7 @@ pub const LIGHT: Palette = Palette {
     surface_raised: Color32::from_rgb(255, 255, 255),
     surface_sunken: Color32::from_rgb(242, 238, 231),
     border: Color32::from_rgb(228, 222, 212),
-    border_strong: Color32::from_rgb(198, 190, 176),
+    border_strong: Color32::from_rgb(156, 148, 134),
     text: Color32::from_rgb(28, 27, 26),
     text_muted: Color32::from_rgb(107, 103, 96),
     text_faint: Color32::from_rgb(112, 107, 99),
@@ -125,7 +126,7 @@ pub const DARK: Palette = Palette {
     surface_raised: Color32::from_rgb(37, 40, 44),
     surface_sunken: Color32::from_rgb(14, 15, 17),
     border: Color32::from_rgb(48, 52, 58),
-    border_strong: Color32::from_rgb(74, 80, 88),
+    border_strong: Color32::from_rgb(98, 106, 116),
     text: Color32::from_rgb(242, 239, 233),
     text_muted: Color32::from_rgb(165, 162, 155),
     text_faint: Color32::from_rgb(148, 145, 138),
@@ -182,10 +183,10 @@ impl Palette {
 
     pub fn card_frame(&self) -> egui::Frame {
         egui::Frame::new()
-            .fill(self.surface_raised)
+            .fill(self.surface)
             .stroke(Stroke::new(1.0, self.border))
             .corner_radius(CornerRadius::same(RADIUS_CARD))
-            .inner_margin(egui::Margin::same(16))
+            .inner_margin(egui::Margin::same(20))
     }
 
     pub fn inset_frame(&self) -> egui::Frame {
@@ -193,6 +194,30 @@ impl Palette {
             .fill(self.surface_sunken)
             .corner_radius(CornerRadius::same(RADIUS_CONTROL))
             .inner_margin(egui::Margin::same(12))
+    }
+
+    pub fn badge_fill(&self) -> Color32 {
+        if self.dark {
+            Color32::from_rgb(32, 48, 44)
+        } else {
+            Color32::from_rgb(232, 242, 237)
+        }
+    }
+
+    pub fn active_badge_fill(&self) -> Color32 {
+        if self.dark {
+            Color32::from_rgb(30, 54, 62)
+        } else {
+            Color32::from_rgb(226, 238, 242)
+        }
+    }
+
+    pub fn sidebar_fill(&self) -> Color32 {
+        if self.dark {
+            Color32::from_rgb(24, 26, 29)
+        } else {
+            Color32::from_rgb(244, 240, 233)
+        }
     }
 }
 
@@ -540,9 +565,27 @@ pub fn install_fonts(ctx: &Context) {
     let _ = install_fonts_for(ctx, "en");
 }
 
+pub fn apply_theme_preference(ctx: &Context, mode: ThemeMode) {
+    let preference = match mode {
+        ThemeMode::System => ThemePreference::System,
+        ThemeMode::Light => ThemePreference::Light,
+        ThemeMode::Dark => ThemePreference::Dark,
+    };
+    ctx.set_theme(preference);
+    apply_palette(ctx);
+}
+
 pub fn apply_palette(ctx: &Context) {
     let dark = ctx.theme() == egui::Theme::Dark;
     let palette = Palette::for_mode(dark);
+    let key = egui::Id::unique("voice2type-applied-palette");
+    let already = ctx.data(|data| data.get_temp::<bool>(key));
+    let current_style = ctx.global_style();
+    let style_matches = current_style.visuals.panel_fill == palette.background
+        && current_style.visuals.override_text_color == Some(palette.text);
+    if already == Some(dark) && style_matches {
+        return;
+    }
     let mut visuals = if dark {
         egui::Visuals::dark()
     } else {
@@ -564,9 +607,9 @@ pub fn apply_palette(ctx: &Context) {
     visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, palette.border);
     visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, palette.text);
     visuals.widgets.noninteractive.corner_radius = CornerRadius::same(RADIUS_CONTROL);
-    visuals.widgets.inactive.bg_fill = palette.surface_raised;
+    visuals.widgets.inactive.bg_fill = palette.surface;
     visuals.widgets.inactive.weak_bg_fill = palette.surface_sunken;
-    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, palette.border);
+    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, palette.border_strong);
     visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, palette.text);
     visuals.widgets.inactive.corner_radius = CornerRadius::same(RADIUS_CONTROL);
     visuals.widgets.hovered.bg_fill = palette.surface_raised;
@@ -587,14 +630,14 @@ pub fn apply_palette(ctx: &Context) {
     visuals.slider_trailing_fill = true;
     ctx.set_visuals(visuals);
     ctx.all_styles_mut(|style| {
-        style.spacing.item_spacing = egui::vec2(10.0, 9.0);
+        style.spacing.item_spacing = egui::vec2(8.0, 8.0);
         style.spacing.button_padding = egui::vec2(14.0, 7.0);
-        style.spacing.interact_size = egui::vec2(40.0, 30.0);
+        style.spacing.interact_size = egui::vec2(40.0, 32.0);
         style.spacing.combo_width = 220.0;
         style.spacing.scroll.bar_width = 8.0;
         style.text_styles.insert(
             TextStyle::Heading,
-            FontId::new(22.0, FontFamily::Proportional),
+            FontId::new(20.0, FontFamily::Proportional),
         );
         style
             .text_styles
@@ -608,6 +651,7 @@ pub fn apply_palette(ctx: &Context) {
             FontId::new(12.5, FontFamily::Proportional),
         );
     });
+    ctx.data_mut(|data| data.insert_temp(key, dark));
 }
 
 pub fn init_context(ctx: &Context) {
@@ -655,7 +699,11 @@ pub fn body_layout(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) 
 }
 
 pub fn heading(text: &str) -> RichText {
-    RichText::new(text).size(22.0).strong()
+    RichText::new(text).size(20.0).strong()
+}
+
+pub fn page_title(text: &str) -> RichText {
+    RichText::new(text).size(32.0).strong()
 }
 
 pub fn section_title(text: &str) -> RichText {
