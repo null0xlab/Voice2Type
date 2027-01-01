@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "platform": "windows-x86_64",
+  "probe": "voice2type-platform-probe hotkey",
+  "records": [
+    {
+      "stage": "register",
+      "talk_ok": true,
+      "pause_ok": true
+    },
+    {
+      "stage": "conflict",
+      "rejected": true,
+      "error": "shortcut conflict: Ctrl+Alt+Space is already assigned to Talk"
+    },
+    {
+      "ok": true,
+      "stage": "events",
+      "pressed": true,
+      "released": true,
+      "conflict_rejected": true
+    }
+  ],
+  "ok": true
+}

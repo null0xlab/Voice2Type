@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "platform": "windows-x86_64",
+  "transcribe_runs": [],
+  "session_pair_runs": [
+    {
+      "label": "bn_pair",
+      "language": "bn",
+      "model_sha256": "4ffebaba81f6b29ea4a17e36c7027469b582ef53bd813c640176db3418bb8d04",
+      "vad_sha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+      "gap_ms": 2000,
+      "pre_roll_ms": 300,
+      "boundary_ms": 900,
+      "phrases": [
+        {
+          "index": 0,
+          "text": "বাঁধের উপর একশো ফুট চওড়া একটি জায়গা থেকে জল ছিটকে বেরোচ্ছে।",
+          "expected": "বাঁধের উপর 100 ফুট চওড়া একটি জায়গা থেকে জল ছিটকে বেরোচ্ছে।",
+          "exact_match": false,
+          "normalized_match": false,
+          "similarity_to_reference": 0.8571428571428571,
+          "similarity_to_other_reference": 0.05970149253731343,
+          "session_create_ms": 0.922,
+          "finalize_ms": 1723.0376,
+          "pre_roll_frames": 16,
+          "audio_ms": 6940.0
+        },
+        {
+          "index": 1,
+          "text": "যদিও অধিকাংশ চিহ্ন শুধুমাত্র কাতালানের নির্দেশ করে কারণ এটি আইনের মাধ্যমে প্রথম দাপ্তরিক ভাষা হিসেবে প্রতিষ্ঠিত হয়।",
+          "expected": "যদিও অধিকাংশ চিহ্ন শুধুমাত্র কাতালানে নির্দেশ করে কারণ এটি আইন এর মাধ্যমে প্রথম দাপ্তরিক ভাষা হিসাবে প্রতিষ্ঠিত হয়।",
+          "exact_match": false,
+          "normalized_match": false,
+          "similarity_to_reference": 0.9378531073446328,
+          "similarity_to_other_reference": 0.1044776119402985,
+          "session_create_ms": 1.6364,
+          "finalize_ms": 3843.0353,
+          "pre_roll_frames": 16,
+          "audio_ms": 13880.0
+        }
+      ],
+      "no_cross_phrase_bleed": true,
+      "total_ms": 22100.1058
+    },
+    {
+      "label": "en_pair",
+      "language": "en",
+      "model_sha256": "78ab8bfdf294829dcc804ec9403283bb9ce4e69483ea59812c49ea5934b7ee69",
+      "vad_sha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+      "gap_ms": 2000,
+      "pre_roll_ms": 300,
+      "boundary_ms": 900,
+      "phrases": [
+        {
+          "index": 0,
+          "text": "When you call someone who is thousands of miles away, you are using a satellite.",
+          "expected": "When you call someone who is thousands of miles away, you are using a satellite.",
+          "exact_match": true,
+          "normalized_match": true,
+          "similarity_to_reference": 1.0,
+          "similarity_to_other_reference": 0.3087248322147651,
+          "session_create_ms": 1.6180999999999999,
+          "finalize_ms": 385.03929999999997,
+          "pre_roll_frames": 16,
+          "audio_ms": 5500.0
+        },
+        {
+          "index": 1,
+          "text": "The UN also hopes to finalize a fund to help countries affected by global warming to cope with the impacts.",
+          "expected": "The U.N. also hopes to finalize a fund to help countries affected by global warming to cope with the impacts.",
+          "exact_match": false,
+          "normalized_match": false,
+          "similarity_to_reference": 1.0,
+          "similarity_to_other_reference": 0.3087248322147651,
+          "session_create_ms": 2.1936999999999998,
+          "finalize_ms": 456.8542,
+          "pre_roll_frames": 16,
+          "audio_ms": 7900.0
+        }
+      ],
+      "no_cross_phrase_bleed": true,
+      "total_ms": 13342.6633
+    }
+  ]
+}

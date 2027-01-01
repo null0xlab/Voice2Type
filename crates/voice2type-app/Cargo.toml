@@ -1,0 +1,42 @@
+[package]
+name = "voice2type-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "voice2type"
+path = "src/main.rs"
+
+[[bin]]
+name = "voice2type-poc"
+path = "src/bin/poc.rs"
+
+[[bin]]
+name = "voice2type-platform-probe"
+path = "src/bin/platform_probe.rs"
+
+[dependencies]
+voice2type-core = { path = "../voice2type-core", version = "0.1.0" }
+voice2type-asr = { path = "../voice2type-asr", version = "0.1.0" }
+voice2type-platform = { path = "../voice2type-platform", version = "0.1.0" }
+voice2type-ui = { path = "../voice2type-ui", version = "0.1.0" }
+serde.workspace = true
+serde_json.workspace = true
+directories.workspace = true
+interprocess.workspace = true
+fs4.workspace = true
+crossbeam-channel.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+cpal.workspace = true
+rubato.workspace = true
+eframe.workspace = true
+egui.workspace = true
+tray-icon.workspace = true
+auto-launch.workspace = true
+rfd.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows.workspace = true

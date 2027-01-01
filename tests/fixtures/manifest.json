@@ -1,0 +1,43 @@
+{
+  "license": "CC-BY-4.0",
+  "source": "Google FLEURS dev split (google/fleurs)",
+  "attribution": "Conneau et al., FLEURS: Few-shot Learning Evaluation of Universal Representations of Speech, 2022",
+  "fixtures": [
+    {
+      "id": "bn_short",
+      "language": "bn",
+      "path": "bn/short.wav",
+      "fleurs_id": "10040842285215808423",
+      "fleurs_filename": "10040842285215808423.wav",
+      "seconds": 6.6,
+      "transcript": "বাঁধের উপর 100 ফুট চওড়া একটি জায়গা থেকে জল ছিটকে বেরোচ্ছে।"
+    },
+    {
+      "id": "bn_second",
+      "language": "bn",
+      "path": "bn/second.wav",
+      "fleurs_id": "10048936086716497230",
+      "fleurs_filename": "10048936086716497230.wav",
+      "seconds": 13.08,
+      "transcript": "যদিও অধিকাংশ চিহ্ন শুধুমাত্র কাতালানে নির্দেশ করে কারণ এটি আইন এর মাধ্যমে প্রথম দাপ্তরিক ভাষা হিসাবে প্রতিষ্ঠিত হয়।"
+    },
+    {
+      "id": "en_short",
+      "language": "en",
+      "path": "en/short.wav",
+      "fleurs_id": "10010138729160973689",
+      "fleurs_filename": "10010138729160973689.wav",
+      "seconds": 6.54,
+      "transcript": "When you call someone who is thousands of miles away, you are using a satellite."
+    },
+    {
+      "id": "en_second",
+      "language": "en",
+      "path": "en/second.wav",
+      "fleurs_id": "1009709090964908274",
+      "fleurs_filename": "1009709090964908274.wav",
+      "seconds": 7.92,
+      "transcript": "The U.N. also hopes to finalize a fund to help countries affected by global warming to cope with the impacts."
+    }
+  ]
+}

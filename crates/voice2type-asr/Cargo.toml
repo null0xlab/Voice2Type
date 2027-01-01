@@ -1,0 +1,15 @@
+[package]
+name = "voice2type-asr"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+tinyasr.workspace = true
+voice2type-core = { path = "../voice2type-core", version = "0.1.0" }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+flate2.workspace = true
+ureq.workspace = true

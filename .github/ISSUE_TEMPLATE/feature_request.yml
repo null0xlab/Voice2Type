@@ -1,0 +1,75 @@
+name: Feature request
+description: Suggest an improvement or a new platform feature for Voice2Type
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting an improvement. `PLAN.md` at the repository root is the authoritative product and architecture specification. Large features or design changes should be discussed here before code is written.
+
+        Voice2Type is local-only: proposals that add telemetry, cloud transcription, accounts or background network activity are out of scope.
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: Preflight checks
+      options:
+        - label: I searched existing issues and did not find a duplicate.
+          required: true
+        - label: This request is compatible with local-only processing and no telemetry.
+          required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - Windows feature or behavior
+        - macOS support
+        - Linux X11 support
+        - Linux Wayland support
+        - Performance, memory or battery
+        - Accessibility or keyboard use
+        - Documentation
+        - Build, CI or developer experience
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What problem are you trying to solve? Describe the situation and who it affects.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: What behavior or change would solve the problem? Mention the user-visible flow, settings, shortcuts or CLI flags if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other approaches you considered or workarounds that exist today.
+    validations:
+      required: false
+  - type: dropdown
+    id: contribution
+    attributes:
+      label: Are you interested in contributing this?
+      options:
+        - "Yes, I can work on a pull request"
+        - "Yes, with guidance on the design"
+        - "No, I am only suggesting the idea"
+    validations:
+      required: false
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: References, screenshots without private data, related specification sections, or notes about platform constraints.
+    validations:
+      required: false

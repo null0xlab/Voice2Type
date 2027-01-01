@@ -1,0 +1,139 @@
+name: Bug report
+description: Report a reproducible problem in Voice2Type
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve Voice2Type. Please search existing issues first and keep reports reproducible and minimal.
+
+        **Do not include audio recordings, transcripts, clipboard contents, personal file paths or secrets.** Review logs, screenshots and diagnostic output before posting.
+
+        **Security vulnerabilities:** do not open a public issue. Follow the process in `SECURITY.md` at the repository root.
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: Preflight checks
+      options:
+        - label: I searched existing issues and did not find a duplicate.
+          required: true
+        - label: I removed audio, transcripts, clipboard text, personal paths and secrets from this report.
+          required: true
+        - label: This is not a security vulnerability.
+          required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: Output of `voice2type --version`, or the git commit you built.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      description: Only Windows is implemented in the current tree; please report build problems for other platforms as feature requests.
+      options:
+        - Windows 11 x86-64
+        - Windows 10 x86-64
+        - Other Windows
+        - macOS (not implemented)
+        - Linux X11 (not implemented)
+        - Linux Wayland (not implemented)
+    validations:
+      required: true
+  - type: input
+    id: os_build
+    attributes:
+      label: OS version and build
+      description: For example the output of `winver` or `[System.Environment]::OSVersion.Version`.
+      placeholder: "Windows 11 Pro 10.0.26300"
+    validations:
+      required: true
+  - type: dropdown
+    id: build
+    attributes:
+      label: Build type
+      options:
+        - Debug build (cargo build)
+        - Release build (cargo build --release)
+        - Installed or packaged build
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: toolchain
+    attributes:
+      label: Toolchain
+      description: For example `rustc --version` and whether the target is GNU or MSVC.
+      placeholder: "rustc 1.95.0, x86_64-pc-windows-gnu"
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - One-off dictation
+        - Continuous listening
+        - Floating microphone or bubble
+        - Tray icon or tray menu
+        - Global shortcuts
+        - Settings or onboarding
+        - Language downloads or model import
+        - Text insertion or clipboard
+        - CLI or single-instance forwarding
+        - Autostart or startup
+        - Build or tests
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: List the exact actions in order, including what was focused and which microphone or language was active.
+      placeholder: |
+        1. Start Voice2Type with ...
+        2. Open ... and focus ...
+        3. Press ... or choose ...
+        4. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened instead. Include any error messages shown in the app or bubble.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Sanitized diagnostics
+      description: Paste relevant `voice2type --diagnose` output and log lines from `%APPDATA%\voice2type\Voice2Type\data\logs\voice2type.log`. Remove personal paths, app names or anything private. Never attach audio or transcripts.
+      placeholder: |
+        voice2type --diagnose output (sanitized):
+        ...
+        Relevant log lines (sanitized):
+        ...
+    validations:
+      required: false
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Anything else that helps reproduce or understand the issue, such as microphone hardware, scale factor, multiple monitors, or a target app name you are comfortable sharing.
+    validations:
+      required: false

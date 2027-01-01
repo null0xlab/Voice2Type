@@ -1,0 +1,21 @@
+[package]
+name = "voice2type-platform"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+voice2type-core = { path = "../voice2type-core", version = "0.1.0" }
+voice2type-ui = { path = "../voice2type-ui", version = "0.1.0" }
+global-hotkey.workspace = true
+clipboard-rs.workspace = true
+auto-launch.workspace = true
+egui.workspace = true
+egui_glow.workspace = true
+glow = "=0.17.0"
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows.workspace = true
