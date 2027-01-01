@@ -1,3 +1,4 @@
+pub mod bidi;
 pub mod icons;
 pub mod onboarding;
 pub mod overlay;

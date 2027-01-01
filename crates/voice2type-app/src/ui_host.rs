@@ -289,15 +289,7 @@ impl UiHost {
     }
 
     fn persist_config(&mut self) {
-        let result = voice2type_core::config::save_to(
-            &self.controller.paths.config_file,
-            self.controller.config(),
-        );
-        if let Err(error) = result {
-            crate::logging::error(format!("Could not save configuration: {error}"));
-            self.controller
-                .show_message(t("Could not save settings"), true);
-        }
+        crate::config_saver::save(&self.controller.paths.config_file, self.controller.config());
     }
 
     fn apply_autostart(&mut self, enabled: bool) -> bool {

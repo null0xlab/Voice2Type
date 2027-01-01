@@ -12,7 +12,9 @@ use voice2type_core::position::{WorkArea, clamp_center};
 use voice2type_ui::overlay::{
     OverlayAction, OverlayLayout, OverlayModel, compute_layout, paint_overlay,
 };
-use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, SIZE, WPARAM};
+use windows::Win32::Foundation::{
+    COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM,
+};
 use windows::Win32::Graphics::Gdi::{
     AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
     CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, HBRUSH,
@@ -29,13 +31,14 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GWL_EXSTYLE, GetCursorPos,
-    GetWindowLongPtrW, HWND_TOPMOST, IDC_ARROW, LoadCursorW, MA_NOACTIVATE, MSG, PM_REMOVE,
-    PeekMessageW, RegisterClassW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage, ULW_ALPHA,
-    UnregisterClassW, UpdateLayeredWindow, WINDOW_EX_STYLE, WM_CAPTURECHANGED, WM_ERASEBKGND,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_NCHITTEST, WM_RBUTTONDOWN,
-    WM_RBUTTONUP, WNDCLASSW, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    GetWindowLongPtrW, GetWindowRect, HTCAPTION, HWND_TOPMOST, IDC_ARROW, LoadCursorW,
+    MA_NOACTIVATE, MSG, PM_REMOVE, PeekMessageW, RegisterClassW, SW_HIDE, SW_SHOWNOACTIVATE,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SendMessageW, SetWindowLongPtrW, SetWindowPos,
+    ShowWindow, TranslateMessage, ULW_ALPHA, UnregisterClassW, UpdateLayeredWindow,
+    WINDOW_EX_STYLE, WM_CAPTURECHANGED, WM_ERASEBKGND, WM_EXITSIZEMOVE, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOVE, WM_NCHITTEST, WM_NCLBUTTONDOWN,
+    WM_RBUTTONDOWN, WM_RBUTTONUP, WNDCLASSW, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_LAYERED,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 use windows::core::{PCSTR, PCWSTR, w};
 
@@ -167,14 +170,23 @@ unsafe extern "system" fn overlay_wndproc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    let mut start_move = None;
     let handled = HOST.with(|cell| {
         let mut borrow = cell.try_borrow_mut().ok()?;
         let host = borrow.as_mut()?;
         if host.hwnd != hwnd {
             return None;
         }
-        host.on_message(msg, wparam, lparam)
+        let handled = host.on_message(msg, wparam, lparam);
+        if host.pending_native_move {
+            host.pending_native_move = false;
+            start_move = Some(host.hwnd);
+        }
+        handled
     });
+    if let Some(window) = start_move {
+        begin_native_move(window);
+    }
     match handled {
         Some(result) => result,
         None => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
@@ -256,6 +268,7 @@ struct Host {
     shown: bool,
     targets: Option<GlTargets>,
     drag: Option<DragState>,
+    pending_native_move: bool,
     last_render: Instant,
     menu_button_was_down: bool,
     escape_was_down: bool,
@@ -406,6 +419,7 @@ impl Host {
             shown: false,
             targets: None,
             drag: None,
+            pending_native_move: false,
             last_render: Instant::now() - Duration::from_secs(10),
             menu_button_was_down: false,
             escape_was_down: false,
@@ -746,7 +760,20 @@ impl Host {
                 Some(LRESULT(0))
             }
             WM_CAPTURECHANGED => {
-                self.drag = None;
+                if self.drag.as_ref().is_some_and(|drag| !drag.dragging) {
+                    self.drag = None;
+                }
+                Some(LRESULT(0))
+            }
+            WM_MOVE => {
+                if self.drag.as_ref().is_some_and(|drag| drag.dragging) {
+                    Some(LRESULT(0))
+                } else {
+                    None
+                }
+            }
+            WM_EXITSIZEMOVE => {
+                self.finish_native_drag();
                 Some(LRESULT(0))
             }
             _ => None,
@@ -816,8 +843,42 @@ impl Host {
             });
             self.model.hover_menu = None;
             self.model.hover_submenu = None;
-            self.dirty = true;
         }
+    }
+
+    fn finish_native_drag(&mut self) {
+        let Some(drag) = self.drag.take() else {
+            return;
+        };
+        if !drag.dragging {
+            self.drag = Some(drag);
+            return;
+        }
+        let mut rect = RECT::default();
+        let new_origin = if unsafe { GetWindowRect(self.hwnd, &mut rect) }.is_ok() {
+            (rect.left, rect.top)
+        } else {
+            let cursor = cursor_pos();
+            (
+                self.layout.window_x + cursor.0 - drag.start_cursor.0,
+                self.layout.window_y + cursor.1 - drag.start_cursor.1,
+            )
+        };
+        let dx = (new_origin.0 - self.layout.window_x) as f32;
+        let dy = (new_origin.1 - self.layout.window_y) as f32;
+        let ppp = sanitize_ppp(self.placement.ppp);
+        let size_px = self.model.mic_logical_px * ppp;
+        let candidate = (drag.start_center_px.0 + dx, drag.start_center_px.1 + dy);
+        self.placement.mic_center_px = clamp_center(candidate, size_px, self.placement.work_area);
+        self.last_render = Instant::now() - Duration::from_secs(1);
+        self.dirty = true;
+        let _ = self.events.send(OverlayEvent::DragCommitted {
+            mic_center_px: self.placement.mic_center_px,
+        });
+    }
+
+    fn queue_native_move(&mut self) {
+        self.pending_native_move = true;
     }
 
     fn on_left_up(&mut self) {
@@ -856,8 +917,11 @@ impl Host {
         if !self.model.visible {
             return;
         }
-        let mut just_started_drag = false;
+        let mut start_native_move = false;
         if let Some(drag) = &mut self.drag {
+            if drag.dragging {
+                return;
+            }
             let button_held = (wparam.0 & 0x0001) != 0;
             if !button_held {
                 return;
@@ -867,20 +931,16 @@ impl Host {
             let dy = (cursor.1 - drag.start_cursor.1) as f32;
             let ppp = sanitize_ppp(self.placement.ppp);
             let distance_logical = (dx * dx + dy * dy).sqrt() / ppp;
-            if !drag.dragging && distance_logical >= DRAG_THRESHOLD_LOGICAL_PX {
+            if distance_logical >= DRAG_THRESHOLD_LOGICAL_PX {
                 drag.dragging = true;
-                just_started_drag = true;
+                start_native_move = true;
             }
-            if drag.dragging {
-                let size_px = self.model.mic_logical_px * ppp;
-                let candidate = (drag.start_center_px.0 + dx, drag.start_center_px.1 + dy);
-                let clamped = clamp_center(candidate, size_px, self.placement.work_area);
-                self.placement.mic_center_px = clamped;
-                self.dirty = true;
-            }
-            if just_started_drag {
-                self.close_menu();
-            }
+        }
+        if start_native_move {
+            self.queue_native_move();
+            return;
+        }
+        if self.drag.is_some() {
             return;
         }
         if self.model.menu_open {
@@ -1281,6 +1341,20 @@ fn elapsed_since(now: Instant, then: Instant) -> Duration {
 
 fn key_down(vk: i32) -> bool {
     ((unsafe { GetAsyncKeyState(vk) } as u16) & 0x8000) != 0
+}
+
+fn begin_native_move(hwnd: HWND) {
+    let cursor = cursor_pos();
+    let _ = unsafe { ReleaseCapture() };
+    let lparam = LPARAM((((cursor.1 as isize) & 0xFFFF) << 16) | ((cursor.0 as isize) & 0xFFFF));
+    unsafe {
+        SendMessageW(
+            hwnd,
+            WM_NCLBUTTONDOWN,
+            Some(WPARAM(HTCAPTION as usize)),
+            Some(lparam),
+        );
+    }
 }
 
 fn cursor_pos() -> (i32, i32) {

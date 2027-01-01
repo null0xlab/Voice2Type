@@ -15,8 +15,8 @@ from pathlib import Path
 from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_SOURCE = BRAND_DIR / "voice2type-logo.webp"
 BRAND_DIR = ROOT / "assets" / "brand"
+DEFAULT_SOURCE = BRAND_DIR / "voice2type-logo.png"
 OUT = ROOT / "assets" / "logo"
 PNG_DIR = OUT / "png"
 
@@ -38,6 +38,11 @@ ICNS_ENTRIES = [
 
 
 def render(source: Image.Image, size: int) -> Image.Image:
+    if size > source.width:
+        return source.resize((size, size), Image.Resampling.LANCZOS)
+    if size * 2 <= source.width:
+        half = source.resize((size * 2, size * 2), Image.Resampling.LANCZOS)
+        return half.resize((size, size), Image.Resampling.LANCZOS)
     return source.resize((size, size), Image.Resampling.LANCZOS)
 
 
@@ -66,7 +71,7 @@ def main() -> int:
         return 1
     BRAND_DIR.mkdir(parents=True, exist_ok=True)
     PNG_DIR.mkdir(parents=True, exist_ok=True)
-    brand_copy = BRAND_DIR / "voice2type-logo.webp"
+    brand_copy = BRAND_DIR / "voice2type-logo.png"
     if source_path.resolve() != brand_copy.resolve():
         shutil.copyfile(source_path, brand_copy)
     with Image.open(brand_copy) as opened:
@@ -78,32 +83,42 @@ def main() -> int:
         print(f"source: {width}x{height} mode={mode} frames={frames} alpha={has_alpha}")
         source = ImageOps.exif_transpose(opened).convert("RGBA")
     if width != height:
-        print("warning: source is not square; padding with the edge colour", file=sys.stderr)
+        print("warning: source is not square; padding with transparency", file=sys.stderr)
         side = max(width, height)
-        canvas = Image.new("RGBA", (side, side), source.getpixel((0, 0)))
+        canvas = Image.new("RGBA", (side, side), (0, 0, 0, 0))
         canvas.paste(source, ((side - width) // 2, (side - height) // 2))
         source = canvas
-    if width < 256 or height < 256:
-        print(f"warning: source resolution {width}x{height} is below 256x256", file=sys.stderr)
+    if width < 1024 or height < 1024:
+        print(
+            f"warning: source resolution {width}x{height} is below 1024x1024; "
+            "sizes above the source are upscaled with Lanczos resampling and may look soft",
+            file=sys.stderr,
+        )
     rendered: dict[int, Image.Image] = {}
     for size in SIZES:
         image = render(source, size)
         rendered[size] = image
         image.save(PNG_DIR / f"voice2type-{size}.png", format="PNG", optimize=True)
-    source.resize((1024, 1024), Image.Resampling.LANCZOS).save(
-        BRAND_DIR / "voice2type-logo-1024.png", format="PNG", optimize=True
-    )
-    render(source, 256).save(
+    ico_images = [render(source, size) for size in ICO_SIZES]
+    ico_images[-1].save(
         OUT / "voice2type.ico",
         format="ICO",
         sizes=[(size, size) for size in ICO_SIZES],
+        append_images=ico_images[:-1],
     )
     write_icns(rendered)
     for size in (32, 64):
         (PNG_DIR / f"voice2type-{size}.rgba").write_bytes(rendered[size].tobytes())
-    for obsolete in (OUT / "svg", OUT / "monochrome"):
-        if obsolete.exists():
+    for obsolete in (
+        BRAND_DIR / "voice2type-logo.webp",
+        BRAND_DIR / "voice2type-logo-1024.png",
+        OUT / "svg",
+        OUT / "monochrome",
+    ):
+        if obsolete.is_dir():
             shutil.rmtree(obsolete)
+        elif obsolete.exists():
+            obsolete.unlink()
     for obsolete in PNG_DIR.glob("voice2type-mark-*.png"):
         obsolete.unlink()
     print(f"rendered {len(SIZES)} PNG sizes, ICO, ICNS and raw RGBA into {OUT}")

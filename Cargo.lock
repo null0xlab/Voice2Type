@@ -3860,7 +3860,9 @@ dependencies = [
 name = "voice2type-ui"
 version = "0.1.0"
 dependencies = [
+ "eframe",
  "egui",
+ "image",
  "voice2type-core",
 ]
 

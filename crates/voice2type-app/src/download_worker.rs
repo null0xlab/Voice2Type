@@ -1,22 +1,27 @@
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver as JobReceiver, Sender as JobSender, TryRecvError, channel};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use crossbeam_channel::{Receiver, Sender, TryRecvError, unbounded};
-use voice2type_asr::download::{DownloadStage, local_model_languages, register_local_unverified};
+use crossbeam_channel::{Receiver, Sender, TryRecvError as CommandTryRecvError, unbounded};
+use voice2type_asr::download::{
+    DownloadStage, local_model_languages, register_local_unverified, remove_partial_download,
+};
 use voice2type_asr::{
-    DownloadOutcome, DownloadProgress, ModelStore, Registry, download_pack, download_shared_vad,
-    install_local_compressed, install_local_uncompressed,
+    DownloadError, DownloadOutcome, DownloadProgress, ModelStore, Registry, download_pack,
+    download_shared_vad, install_local_compressed, install_local_uncompressed,
 };
 use voice2type_core::catalog::{self, Pack};
 use voice2type_core::i18n::{t, tf};
 use voice2type_ui::DownloadRowStatus;
 
 const PROGRESS_EMIT_MS: u64 = 100;
+const COMMAND_POLL_MS: u64 = 25;
+pub const MAX_CONCURRENT_PACKS: usize = 3;
 
 #[derive(Debug)]
 pub enum DownloadCommand {
@@ -76,16 +81,57 @@ pub fn spawn_download_worker(store: ModelStore) -> Result<DownloadHandle, String
     })
 }
 
+#[derive(Clone, Debug)]
+enum VadState {
+    NotStarted,
+    Running,
+    Done(Result<(), String>),
+}
+
+#[derive(Clone)]
+struct VadGate {
+    inner: Arc<(Mutex<VadState>, Condvar)>,
+}
+
+impl VadGate {
+    fn new() -> Self {
+        Self {
+            inner: Arc::new((Mutex::new(VadState::NotStarted), Condvar::new())),
+        }
+    }
+}
+
+enum JobMessage {
+    Progress {
+        id: String,
+        progress: DownloadProgress,
+        is_vad: bool,
+    },
+    Finished {
+        id: String,
+        result: Result<DownloadOutcome, DownloadError>,
+    },
+}
+
+struct ActiveJob {
+    cancel: Arc<AtomicBool>,
+    join: Option<JoinHandle<()>>,
+}
+
 struct Worker {
     store: ModelStore,
     cmd_rx: Receiver<DownloadCommand>,
     ev_tx: Sender<DownloadEvent>,
     queue: VecDeque<String>,
+    active: HashMap<String, ActiveJob>,
+    job_tx: JobSender<JobMessage>,
+    job_rx: JobReceiver<JobMessage>,
+    vad_gate: VadGate,
     rows: BTreeMap<String, DownloadRowStatus>,
     registry: Registry,
     shutdown: bool,
     pending_remove: Option<String>,
-    cancelled: Arc<AtomicBool>,
+    last_emit: Instant,
 }
 
 impl Worker {
@@ -96,24 +142,36 @@ impl Worker {
     ) -> Self {
         let registry = store.load_registry().unwrap_or_default();
         let rows = initial_rows(&store, &registry);
+        let (job_tx, job_rx) = channel();
         Self {
             store,
             cmd_rx,
             ev_tx,
             queue: VecDeque::new(),
+            active: HashMap::new(),
+            job_tx,
+            job_rx,
+            vad_gate: VadGate::new(),
             rows,
             registry,
             shutdown: false,
             pending_remove: None,
-            cancelled: Arc::new(AtomicBool::new(false)),
+            last_emit: Instant::now() - Duration::from_millis(PROGRESS_EMIT_MS),
         }
     }
 
-    fn emit(&self) {
+    fn emit(&mut self) {
+        self.last_emit = Instant::now();
         let _ = self.ev_tx.send(DownloadEvent::Update {
             rows: self.rows.clone(),
             registry: self.registry.clone(),
         });
+    }
+
+    fn emit_if_due(&mut self, force: bool) {
+        if force || self.last_emit.elapsed() >= Duration::from_millis(PROGRESS_EMIT_MS) {
+            self.emit();
+        }
     }
 
     fn notice(&self, message: impl Into<String>, error: bool) {
@@ -128,73 +186,216 @@ impl Worker {
     }
 
     fn run(mut self) {
-        let cancelled = Arc::new(AtomicBool::new(false));
         self.emit();
         loop {
-            self.drain_pending(None, &cancelled);
+            self.drain_jobs();
+            self.drain_commands();
             if self.shutdown {
                 break;
             }
-            if let Some(id) = self.queue.pop_front() {
-                if let Some(pack) = catalog::pack_by_id(&id) {
-                    self.run_install(pack);
-                } else {
-                    self.rows.insert(
-                        id,
-                        DownloadRowStatus::Error {
-                            message: t("this pack is not in the model catalog").to_string(),
-                        },
-                    );
-                }
-                self.emit();
-                continue;
-            }
-            match self.cmd_rx.recv() {
-                Ok(command) => {
-                    let changed = self.apply_command(command, None, &cancelled);
-                    if self.shutdown {
-                        break;
-                    }
-                    if changed {
-                        self.emit();
-                    }
-                }
-                Err(_) => break,
+            self.dispatch();
+            match self
+                .cmd_rx
+                .recv_timeout(Duration::from_millis(COMMAND_POLL_MS))
+            {
+                Ok(command) => self.apply_command(command),
+                Err(crossbeam_channel::RecvTimeoutError::Timeout) => {}
+                Err(crossbeam_channel::RecvTimeoutError::Disconnected) => break,
             }
         }
-        let _ = self.cancelled.swap(false, Ordering::SeqCst);
+        let active: Vec<ActiveJob> = self.active.drain().map(|(_, job)| job).collect();
+        for job in &active {
+            job.cancel.store(true, Ordering::SeqCst);
+        }
+        for job in active {
+            if let Some(join) = job.join {
+                let _ = join.join();
+            }
+        }
     }
 
-    fn drain_pending(&mut self, active: Option<&str>, cancelled: &Arc<AtomicBool>) {
+    fn drain_commands(&mut self) {
         loop {
             match self.cmd_rx.try_recv() {
-                Ok(command) => {
-                    self.apply_command(command, active, cancelled);
-                    if self.shutdown {
-                        return;
-                    }
-                }
+                Ok(command) => self.apply_command(command),
+                Err(CommandTryRecvError::Empty) | Err(CommandTryRecvError::Disconnected) => return,
+            }
+        }
+    }
+
+    fn drain_jobs(&mut self) {
+        loop {
+            match self.job_rx.try_recv() {
+                Ok(message) => self.handle_job_message(message),
                 Err(TryRecvError::Empty) | Err(TryRecvError::Disconnected) => return,
             }
         }
     }
 
-    fn apply_command(
-        &mut self,
-        command: DownloadCommand,
-        active: Option<&str>,
-        cancelled: &Arc<AtomicBool>,
-    ) -> bool {
+    fn handle_job_message(&mut self, message: JobMessage) {
+        match message {
+            JobMessage::Progress {
+                id,
+                progress,
+                is_vad,
+            } => {
+                let pack_total = catalog::pack_by_id(&id)
+                    .map(|pack| pack.compressed_size)
+                    .unwrap_or(progress.total)
+                    .max(1);
+                let total = if is_vad {
+                    progress.total.max(1)
+                } else {
+                    pack_total
+                };
+                let status = match progress.stage {
+                    DownloadStage::Downloading => DownloadRowStatus::Downloading {
+                        downloaded: progress.downloaded.min(total),
+                        total,
+                        speed_bps: progress.speed_bps,
+                        eta_secs: progress.eta_secs,
+                    },
+                    DownloadStage::Verifying => DownloadRowStatus::Verifying,
+                    DownloadStage::Installing => DownloadRowStatus::Installing,
+                };
+                if self.rows.contains_key(&id) {
+                    self.rows.insert(id, status);
+                }
+                self.emit_if_due(false);
+            }
+            JobMessage::Finished { id, result } => {
+                if let Some(job) = self.active.remove(&id)
+                    && let Some(join) = job.join
+                {
+                    let _ = join.join();
+                }
+                self.reload_registry();
+                let pack_total = catalog::pack_by_id(&id)
+                    .map(|pack| pack.compressed_size)
+                    .unwrap_or(0);
+                match result {
+                    Ok(DownloadOutcome::Installed { .. }) => {
+                        if self.pending_remove.as_deref() == Some(id.as_str()) {
+                            self.pending_remove = None;
+                            let _ = self.store.remove_pack(&id);
+                            if let Some(pack) = catalog::pack_by_id(&id) {
+                                remove_partial_download(&self.store, pack.file_name);
+                            }
+                            self.reload_registry();
+                            self.rows.insert(id, DownloadRowStatus::NotInstalled);
+                        } else {
+                            self.rows
+                                .insert(id, DownloadRowStatus::Installed { verified: true });
+                        }
+                    }
+                    Ok(DownloadOutcome::Cancelled) | Err(DownloadError::Cancelled) => {
+                        if self.pending_remove.as_deref() == Some(id.as_str()) {
+                            self.pending_remove = None;
+                            let _ = self.store.remove_pack(&id);
+                            if let Some(pack) = catalog::pack_by_id(&id) {
+                                remove_partial_download(&self.store, pack.file_name);
+                            }
+                            self.reload_registry();
+                            self.rows.insert(id, DownloadRowStatus::NotInstalled);
+                        } else {
+                            let downloaded = catalog::pack_by_id(&id)
+                                .and_then(|pack| {
+                                    fs::metadata(self.store.part_path(pack.file_name)).ok()
+                                })
+                                .map(|meta| meta.len().min(pack_total))
+                                .unwrap_or(0);
+                            self.rows.insert(
+                                id,
+                                DownloadRowStatus::Paused {
+                                    downloaded,
+                                    total: pack_total,
+                                },
+                            );
+                        }
+                    }
+                    Err(error) => {
+                        self.pending_remove = None;
+                        self.rows.insert(
+                            id,
+                            DownloadRowStatus::Error {
+                                message: error.to_string(),
+                            },
+                        );
+                    }
+                }
+                self.emit();
+            }
+        }
+    }
+
+    fn dispatch(&mut self) {
+        while self.active.len() < MAX_CONCURRENT_PACKS {
+            let Some(id) = self.queue.pop_front() else {
+                break;
+            };
+            let Some(pack) = catalog::pack_by_id(&id) else {
+                self.rows.insert(
+                    id,
+                    DownloadRowStatus::Error {
+                        message: t("this pack is not in the model catalog").to_string(),
+                    },
+                );
+                self.emit();
+                continue;
+            };
+            if self.registry.is_installed(&id) && self.store.pack_file_present(&id) {
+                self.rows
+                    .insert(id, DownloadRowStatus::Installed { verified: true });
+                self.emit();
+                continue;
+            }
+            if self.active.contains_key(&id) {
+                continue;
+            }
+            let cancel = Arc::new(AtomicBool::new(false));
+            let store = self.store.clone();
+            let tx = self.job_tx.clone();
+            let gate = self.vad_gate.clone();
+            let job_cancel = cancel.clone();
+            let spawned = thread::Builder::new()
+                .name(format!("voice2type-pack-{id}"))
+                .spawn(move || run_pack_job(store, pack, job_cancel, tx, gate));
+            match spawned {
+                Ok(join) => {
+                    self.active.insert(
+                        id.clone(),
+                        ActiveJob {
+                            cancel,
+                            join: Some(join),
+                        },
+                    );
+                    self.rows.insert(id, DownloadRowStatus::Queued);
+                }
+                Err(error) => {
+                    self.rows.insert(
+                        id,
+                        DownloadRowStatus::Error {
+                            message: format!("could not start the download thread: {error}"),
+                        },
+                    );
+                }
+            }
+            self.emit_if_due(false);
+        }
+    }
+
+    fn apply_command(&mut self, command: DownloadCommand) {
         match command {
             DownloadCommand::Shutdown => {
                 self.shutdown = true;
-                cancelled.store(true, Ordering::SeqCst);
-                true
+                for job in self.active.values() {
+                    job.cancel.store(true, Ordering::SeqCst);
+                }
             }
             DownloadCommand::Install(ids) => {
                 let mut changed = false;
                 for id in ids {
-                    let Some(pack) = catalog::pack_by_id(&id) else {
+                    let Some(_pack) = catalog::pack_by_id(&id) else {
                         continue;
                     };
                     if self.registry.is_installed(&id) && self.store.pack_file_present(&id) {
@@ -203,21 +404,23 @@ impl Worker {
                         changed = true;
                         continue;
                     }
-                    if active == Some(id.as_str()) || self.queue.iter().any(|queued| queued == &id)
+                    if self.active.contains_key(&id)
+                        || self.queue.iter().any(|queued| queued == &id)
                     {
                         continue;
                     }
                     self.queue.push_back(id.clone());
                     self.rows.insert(id, DownloadRowStatus::Queued);
                     changed = true;
-                    let _ = pack;
                 }
-                changed
+                if changed {
+                    self.emit();
+                }
             }
             DownloadCommand::Cancel(id) => {
                 let mut changed = false;
-                if active == Some(id.as_str()) {
-                    cancelled.store(true, Ordering::SeqCst);
+                if let Some(job) = self.active.get(&id) {
+                    job.cancel.store(true, Ordering::SeqCst);
                 } else if let Some(position) = self.queue.iter().position(|queued| queued == &id) {
                     self.queue.remove(position);
                     if let Some(pack) = catalog::pack_by_id(&id) {
@@ -234,44 +437,48 @@ impl Worker {
                         changed = true;
                     }
                 }
-                changed
+                if changed {
+                    self.emit();
+                }
             }
             DownloadCommand::Resume(id) => {
                 let Some(pack) = catalog::pack_by_id(&id) else {
-                    return false;
+                    return;
                 };
                 let resumable = matches!(
                     self.rows.get(&id),
                     Some(DownloadRowStatus::Paused { .. } | DownloadRowStatus::Error { .. })
                 );
                 if !resumable {
-                    return false;
+                    return;
                 }
                 if self.registry.is_installed(&id) && self.store.pack_file_present(&id) {
                     self.rows
                         .insert(id, DownloadRowStatus::Installed { verified: true });
-                    return true;
+                    self.emit();
+                    return;
                 }
-                if active != Some(id.as_str()) && !self.queue.iter().any(|queued| queued == &id) {
+                if !self.active.contains_key(&id) && !self.queue.iter().any(|queued| queued == &id)
+                {
                     self.queue.push_back(id.clone());
                 }
                 self.rows.insert(id.clone(), DownloadRowStatus::Queued);
                 let _ = pack;
-                true
+                self.emit();
             }
             DownloadCommand::Remove(id) => {
-                if active == Some(id.as_str()) {
-                    cancelled.store(true, Ordering::SeqCst);
-                    self.pending_remove = Some(id);
-                    return false;
-                }
                 let mut changed = false;
+                if let Some(job) = self.active.get(&id) {
+                    job.cancel.store(true, Ordering::SeqCst);
+                    self.pending_remove = Some(id);
+                    return;
+                }
                 if let Some(position) = self.queue.iter().position(|queued| queued == &id) {
                     self.queue.remove(position);
                     changed = true;
                 }
                 if let Some(pack) = catalog::pack_by_id(&id) {
-                    let _ = self.store.remove_partial(pack.file_name);
+                    remove_partial_download(&self.store, pack.file_name);
                 }
                 if self.registry.is_installed(&id) || self.store.pack_dir(&id).exists() {
                     if let Err(error) = self.store.remove_pack(&id) {
@@ -281,7 +488,8 @@ impl Worker {
                                 message: error.to_string(),
                             },
                         );
-                        return true;
+                        self.emit();
+                        return;
                     }
                     self.reload_registry();
                     changed = true;
@@ -290,177 +498,32 @@ impl Worker {
                     *status = DownloadRowStatus::NotInstalled;
                     changed = true;
                 }
-                changed
+                if changed {
+                    self.emit();
+                }
             }
             DownloadCommand::ClearPartials => {
-                if let Ok(entries) = fs::read_dir(self.store.partial_dir()) {
-                    for entry in entries.flatten() {
-                        let _ = fs::remove_file(entry.path());
-                    }
-                }
                 let ids: Vec<String> = self
                     .rows
                     .iter()
                     .filter(|(id, status)| {
                         matches!(status, DownloadRowStatus::Paused { .. })
-                            && active != Some(id.as_str())
+                            && !self.active.contains_key(*id)
                             && !self.queue.iter().any(|queued| queued == *id)
                     })
                     .map(|(id, _)| id.clone())
                     .collect();
                 for id in ids {
+                    if let Some(pack) = catalog::pack_by_id(&id) {
+                        remove_partial_download(&self.store, pack.file_name);
+                    }
                     self.rows.insert(id, DownloadRowStatus::NotInstalled);
                 }
-                true
+                self.emit();
             }
             DownloadCommand::Import(path) => {
                 self.run_import(&path);
                 self.emit();
-                false
-            }
-        }
-    }
-
-    fn finish_removal_if_needed(&mut self, active: &str) {
-        let should_remove = self.pending_remove.as_deref() == Some(active);
-        self.pending_remove = None;
-        if should_remove {
-            let _ = self.store.remove_pack(active);
-            if let Some(pack) = catalog::pack_by_id(active) {
-                let _ = self.store.remove_partial(pack.file_name);
-            }
-            self.reload_registry();
-            if self.rows.contains_key(active) {
-                self.rows
-                    .insert(active.to_string(), DownloadRowStatus::NotInstalled);
-            }
-        }
-    }
-
-    fn run_install(&mut self, pack: &'static Pack) {
-        let store = self.store.clone();
-        let cancelled = Arc::new(AtomicBool::new(false));
-        let vad_total = catalog::VAD.compressed_size;
-        let pack_total = pack.compressed_size;
-        if !store.shared_verified(&self.registry) {
-            self.rows.insert(
-                pack.id.to_string(),
-                DownloadRowStatus::Downloading {
-                    downloaded: 0,
-                    total: vad_total,
-                },
-            );
-            self.emit();
-            let mut last_emit = Instant::now() - Duration::from_millis(PROGRESS_EMIT_MS);
-            let mut progress_cb = |progress: DownloadProgress| {
-                self.drain_pending(Some(pack.id), &cancelled);
-                self.rows.insert(
-                    pack.id.to_string(),
-                    DownloadRowStatus::Downloading {
-                        downloaded: progress.downloaded.min(progress.total.max(1)),
-                        total: progress.total.max(1),
-                    },
-                );
-                if last_emit.elapsed() >= Duration::from_millis(PROGRESS_EMIT_MS) {
-                    last_emit = Instant::now();
-                    self.emit();
-                }
-            };
-            let vad_result = download_shared_vad(&store, cancelled.clone(), &mut progress_cb);
-            self.reload_registry();
-            match vad_result {
-                Ok(DownloadOutcome::Installed { .. }) => {}
-                Ok(DownloadOutcome::Cancelled) => {
-                    self.finish_removal_if_needed(pack.id);
-                    self.rows.insert(
-                        pack.id.to_string(),
-                        DownloadRowStatus::Paused {
-                            downloaded: 0,
-                            total: pack_total,
-                        },
-                    );
-                    return;
-                }
-                Err(error) => {
-                    self.rows.insert(
-                        pack.id.to_string(),
-                        DownloadRowStatus::Error {
-                            message: tf(
-                                "shared speech detector download failed: {error}",
-                                &[("error", &error.to_string())],
-                            ),
-                        },
-                    );
-                    return;
-                }
-            }
-        }
-        self.rows.insert(
-            pack.id.to_string(),
-            DownloadRowStatus::Downloading {
-                downloaded: 0,
-                total: pack_total,
-            },
-        );
-        self.emit();
-        let mut last_emit = Instant::now() - Duration::from_millis(PROGRESS_EMIT_MS);
-        let mut progress_cb = |progress: DownloadProgress| {
-            self.drain_pending(Some(pack.id), &cancelled);
-            let status = match progress.stage {
-                DownloadStage::Downloading => DownloadRowStatus::Downloading {
-                    downloaded: progress.downloaded.min(pack_total),
-                    total: pack_total,
-                },
-                DownloadStage::Verifying => DownloadRowStatus::Verifying,
-                DownloadStage::Installing => DownloadRowStatus::Installing,
-            };
-            self.rows.insert(pack.id.to_string(), status);
-            if last_emit.elapsed() >= Duration::from_millis(PROGRESS_EMIT_MS) {
-                last_emit = Instant::now();
-                self.emit();
-            }
-        };
-        let result = download_pack(&store, pack, cancelled.clone(), &mut progress_cb);
-        self.reload_registry();
-        match result {
-            Ok(DownloadOutcome::Installed { .. }) => {
-                if self.pending_remove.as_deref() == Some(pack.id) {
-                    self.pending_remove = None;
-                    let _ = self.store.remove_pack(pack.id);
-                    self.reload_registry();
-                    self.rows
-                        .insert(pack.id.to_string(), DownloadRowStatus::NotInstalled);
-                } else {
-                    self.rows.insert(
-                        pack.id.to_string(),
-                        DownloadRowStatus::Installed { verified: true },
-                    );
-                }
-            }
-            Ok(DownloadOutcome::Cancelled) => {
-                if self.pending_remove.as_deref() == Some(pack.id) {
-                    self.finish_removal_if_needed(pack.id);
-                } else {
-                    let downloaded = fs::metadata(store.part_path(pack.file_name))
-                        .map(|meta| meta.len().min(pack_total))
-                        .unwrap_or(0);
-                    self.rows.insert(
-                        pack.id.to_string(),
-                        DownloadRowStatus::Paused {
-                            downloaded,
-                            total: pack_total,
-                        },
-                    );
-                }
-            }
-            Err(error) => {
-                self.finish_removal_if_needed(pack.id);
-                self.rows.insert(
-                    pack.id.to_string(),
-                    DownloadRowStatus::Error {
-                        message: error.to_string(),
-                    },
-                );
             }
         }
     }
@@ -487,8 +550,8 @@ impl Worker {
         }
         let cancelled = Arc::new(AtomicBool::new(false));
         let store = self.store.clone();
-        let vad_total = catalog::VAD.compressed_size;
-        if !store.shared_verified(&self.registry) {
+        let registry = store.load_registry().unwrap_or_default();
+        if !store.shared_verified(&registry) {
             let mut progress_cb = |_progress: DownloadProgress| {};
             if let Err(error) = download_shared_vad(&store, cancelled.clone(), &mut progress_cb) {
                 self.notice(
@@ -501,7 +564,6 @@ impl Worker {
                 return;
             }
             self.reload_registry();
-            let _ = vad_total;
         }
         if let Some(pack) = catalog::pack_by_file_name(file_name) {
             let result = if compressed {
@@ -604,6 +666,117 @@ impl Worker {
             ),
             false,
         );
+    }
+}
+
+fn run_pack_job(
+    store: ModelStore,
+    pack: &'static Pack,
+    cancel: Arc<AtomicBool>,
+    tx: JobSender<JobMessage>,
+    gate: VadGate,
+) {
+    let id = pack.id.to_string();
+    if let Err(error) = ensure_vad(&store, &cancel, &tx, &id, &gate) {
+        let _ = tx.send(JobMessage::Finished {
+            id,
+            result: Err(error),
+        });
+        return;
+    }
+    if cancel.load(Ordering::SeqCst) {
+        let _ = tx.send(JobMessage::Finished {
+            id,
+            result: Err(DownloadError::Cancelled),
+        });
+        return;
+    }
+    let mut progress_cb = |progress: DownloadProgress| {
+        let _ = tx.send(JobMessage::Progress {
+            id: id.clone(),
+            progress,
+            is_vad: false,
+        });
+    };
+    let result = download_pack(&store, pack, cancel.clone(), &mut progress_cb);
+    let _ = tx.send(JobMessage::Finished { id, result });
+}
+
+fn ensure_vad(
+    store: &ModelStore,
+    cancel: &Arc<AtomicBool>,
+    tx: &JobSender<JobMessage>,
+    id: &str,
+    gate: &VadGate,
+) -> Result<(), DownloadError> {
+    loop {
+        let mut state = gate
+            .inner
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match state.clone() {
+            VadState::Done(Ok(())) => return Ok(()),
+            VadState::Done(Err(message)) => return Err(DownloadError::Store(message)),
+            VadState::Running => {
+                if cancel.load(Ordering::SeqCst) {
+                    return Err(DownloadError::Cancelled);
+                }
+                let (guard, _) = gate
+                    .inner
+                    .1
+                    .wait_timeout(state, Duration::from_millis(80))
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                drop(guard);
+            }
+            VadState::NotStarted => {
+                if cancel.load(Ordering::SeqCst) {
+                    return Err(DownloadError::Cancelled);
+                }
+                let registry = store.load_registry().unwrap_or_default();
+                if store.shared_verified(&registry) {
+                    *state = VadState::Done(Ok(()));
+                    gate.inner.1.notify_all();
+                    return Ok(());
+                }
+                *state = VadState::Running;
+                drop(state);
+                let mut progress_cb = |progress: DownloadProgress| {
+                    let _ = tx.send(JobMessage::Progress {
+                        id: id.to_string(),
+                        progress,
+                        is_vad: true,
+                    });
+                };
+                let result = download_shared_vad(store, cancel.clone(), &mut progress_cb);
+                let mut state = gate
+                    .inner
+                    .0
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                match result {
+                    Ok(_) => {
+                        *state = VadState::Done(Ok(()));
+                        gate.inner.1.notify_all();
+                        return Ok(());
+                    }
+                    Err(DownloadError::Cancelled) => {
+                        *state = VadState::NotStarted;
+                        gate.inner.1.notify_all();
+                        return Err(DownloadError::Cancelled);
+                    }
+                    Err(error) => {
+                        let message = tf(
+                            "shared speech detector download failed: {error}",
+                            &[("error", &error.to_string())],
+                        );
+                        *state = VadState::NotStarted;
+                        gate.inner.1.notify_all();
+                        return Err(DownloadError::Store(message));
+                    }
+                }
+            }
+        }
     }
 }
 

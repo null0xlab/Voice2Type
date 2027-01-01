@@ -1,6 +1,8 @@
 ﻿Unicode true
 !include "MUI2.nsh"
+!include "nsDialogs.nsh"
 !include "FileFunc.nsh"
+!include "LogicLib.nsh"
 
 !define APP_NAME "Voice2Type"
 !define APP_VERSION "0.1.0"
@@ -11,15 +13,20 @@
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_ID}"
 !define RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
 !define STARTUP_APPROVED_KEY "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
+!define APP_KEY "Software\Voice2Type"
 
 Name "${APP_NAME}"
 OutFile "..\..\dist\windows\Voice2Type-Setup-${APP_VERSION}.exe"
 InstallDir "$LOCALAPPDATA\Programs\Voice2Type"
-InstallDirRegKey HKCU "Software\Voice2Type" "InstallDir"
+InstallDirRegKey HKCU "${APP_KEY}" "InstallDir"
 RequestExecutionLevel user
 BrandingText "${APP_NAME}"
-ShowInstDetails show
-ShowUninstDetails show
+ShowInstDetails nevershow
+ShowUninstDetails nevershow
+
+ManifestDPIAware true
+ManifestDPIAwareness PerMonitorV2
+ManifestSupportedOS Win10
 
 VIProductVersion "${APP_VERSION}.0"
 VIAddVersionKey /LANG=1033 "ProductName" "${APP_NAME}"
@@ -32,7 +39,9 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" "MIT License"
 !define MUI_ICON "..\..\assets\logo\voice2type.ico"
 !define MUI_UNICON "..\..\assets\logo\voice2type.ico"
 !define MUI_ABORTWARNING
-!define MUI_LANGDLL_ALLLANGUAGES
+!define MUI_HEADERIMAGE
+!define MUI_HEADERIMAGE_BITMAP "assets\header.bmp"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "assets\welcome.bmp"
 
 !define MUI_WELCOMEPAGE_TITLE "$(V2T_WELCOME_TITLE)"
 !define MUI_WELCOMEPAGE_TEXT "$(V2T_WELCOME_TEXT)"
@@ -43,7 +52,7 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" "MIT License"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
-!insertmacro MUI_PAGE_COMPONENTS
+Page custom OptionsPageShow OptionsPageLeave
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 
@@ -53,6 +62,9 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" "MIT License"
 !include "lang\languages.nsh"
 !include "lang\strings.nsh"
 
+Var DesktopShortcut
+Var DesktopCheckbox
+
 !macro CloseRunning
   nsExec::ExecToLog 'taskkill /IM ${APP_EXE} /F'
   Pop $0
@@ -60,11 +72,32 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" "MIT License"
 !macroend
 
 Function .onInit
-  !insertmacro MUI_LANGDLL_DISPLAY
+  StrCpy $DesktopShortcut "1"
 FunctionEnd
 
 Function un.onInit
-  !insertmacro MUI_UNGETLANGUAGE
+  ReadRegStr $0 HKCU "${APP_KEY}" "InstallerLanguage"
+  StrCmp $0 "" +2
+  StrCpy $LANGUAGE $0
+FunctionEnd
+
+Function OptionsPageShow
+  !insertmacro MUI_HEADER_TEXT "$(V2T_OPTIONS_TITLE)" ""
+  nsDialogs::Create 1018
+  Pop $0
+  ${If} $0 == error
+    Abort
+  ${EndIf}
+  ${NSD_CreateCheckbox} 0 10u 100% 14u "$(V2T_DESKTOP)"
+  Pop $DesktopCheckbox
+  ${If} $DesktopShortcut == "1"
+    ${NSD_Check} $DesktopCheckbox
+  ${EndIf}
+  nsDialogs::Show
+FunctionEnd
+
+Function OptionsPageLeave
+  ${NSD_GetState} $DesktopCheckbox $DesktopShortcut
 FunctionEnd
 
 Section "$(^NameDA)" SecMain
@@ -73,7 +106,8 @@ Section "$(^NameDA)" SecMain
   SetOutPath "$INSTDIR"
   File "..\..\target\release\${APP_EXE}"
   WriteUninstaller "$INSTDIR\uninstall.exe"
-  WriteRegStr HKCU "Software\Voice2Type" "InstallDir" "$INSTDIR"
+  WriteRegStr HKCU "${APP_KEY}" "InstallDir" "$INSTDIR"
+  WriteRegStr HKCU "${APP_KEY}" "InstallerLanguage" "$LANGUAGE"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${APP_NAME}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${APP_VERSION}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "${APP_PUBLISHER}"
@@ -91,10 +125,9 @@ Section "$(^NameDA)" SecMain
   CreateDirectory "$SMPROGRAMS\Voice2Type"
   CreateShortcut "$SMPROGRAMS\Voice2Type\Voice2Type.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
   CreateShortcut "$SMPROGRAMS\Voice2Type\$(V2T_UNINSTALL).lnk" "$INSTDIR\uninstall.exe" "" "$INSTDIR\uninstall.exe" 0
-SectionEnd
-
-Section "$(V2T_DESKTOP)" SecDesktop
-  CreateShortcut "$DESKTOP\Voice2Type.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
+  ${If} $DesktopShortcut == "1"
+    CreateShortcut "$DESKTOP\Voice2Type.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
+  ${EndIf}
 SectionEnd
 
 Section "Uninstall"
@@ -108,7 +141,7 @@ Section "Uninstall"
   DeleteRegValue HKCU "${RUN_KEY}" "Voice2Type"
   DeleteRegValue HKCU "${STARTUP_APPROVED_KEY}" "Voice2Type"
   DeleteRegKey HKCU "${UNINSTALL_KEY}"
-  DeleteRegKey HKCU "Software\Voice2Type"
+  DeleteRegKey HKCU "${APP_KEY}"
   DeleteRegKey HKCU "Software\com.guchang233.voice2type"
   StrCpy $R0 ""
   ${GetOptions} $CMDLINE "/DELETE_DATA" $R0

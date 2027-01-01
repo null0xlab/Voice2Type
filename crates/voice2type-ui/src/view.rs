@@ -18,12 +18,24 @@ pub struct MicDeviceOption {
 pub enum DownloadRowStatus {
     NotInstalled,
     Queued,
-    Downloading { downloaded: u64, total: u64 },
-    Paused { downloaded: u64, total: u64 },
+    Downloading {
+        downloaded: u64,
+        total: u64,
+        speed_bps: u64,
+        eta_secs: Option<u64>,
+    },
+    Paused {
+        downloaded: u64,
+        total: u64,
+    },
     Verifying,
     Installing,
-    Installed { verified: bool },
-    Error { message: String },
+    Installed {
+        verified: bool,
+    },
+    Error {
+        message: String,
+    },
 }
 
 impl DownloadRowStatus {

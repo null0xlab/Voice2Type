@@ -96,6 +96,7 @@ KEYS = {
     "V2T_DELETE_PROFILE": "Also delete downloaded speech models and settings? Choose No to keep them for a future install.",
     "V2T_DONE": "Voice2Type was installed successfully.",
     "V2T_CLOSE_RUNNING": "A running Voice2Type instance will be closed before installation.",
+    "V2T_OPTIONS_TITLE": "Shortcuts",
 }
 
 
@@ -117,7 +118,7 @@ def main() -> int:
         catalog = json.loads(path.read_text(encoding="utf-8"))
         languages.append(f'!insertmacro MUI_LANGUAGE "{nsis_name}"')
         for symbol, key in KEYS.items():
-            value = catalog.get(key) or en[key]
+            value = catalog.get(key) or en.get(key) or KEYS[symbol]
             strings.append(f"LangString {symbol} ${{LANG_{nsis_name}}} {nsis_quote(value)}")
     (OUT_DIR / "strings.nsh").write_text(
         "\n".join(strings) + "\n", encoding="utf-8-sig", newline="\n"

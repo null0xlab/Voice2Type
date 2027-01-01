@@ -10,3 +10,7 @@ rust-version.workspace = true
 [dependencies]
 voice2type-core = { path = "../voice2type-core", version = "0.1.0" }
 egui.workspace = true
+
+[dev-dependencies]
+eframe.workspace = true
+image = { version = "=0.25.10", default-features = false, features = ["png"] }

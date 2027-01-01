@@ -49,10 +49,41 @@ pub fn search_languages(query: &str) -> Vec<&'static UiLanguage> {
                     || language.english_name.to_lowercase().contains(&needle))
         })
         .collect();
+    let rank = |language: &UiLanguage| -> u8 {
+        if needle.is_empty() {
+            return 0;
+        }
+        let code = language.code.to_lowercase();
+        let native = language.native_name.to_lowercase();
+        let english = language.english_name.to_lowercase();
+        if code == needle {
+            0
+        } else if native == needle || english == needle {
+            1
+        } else if code.starts_with(&needle) {
+            2
+        } else if native.starts_with(&needle) || english.starts_with(&needle) {
+            3
+        } else if code.contains(&needle) {
+            4
+        } else {
+            5
+        }
+    };
     list.sort_by(|left, right| {
-        left.native_name
-            .to_lowercase()
-            .cmp(&right.native_name.to_lowercase())
+        rank(left)
+            .cmp(&rank(right))
+            .then_with(|| {
+                if needle.is_empty() {
+                    left.native_name
+                        .to_lowercase()
+                        .cmp(&right.native_name.to_lowercase())
+                } else {
+                    left.english_name
+                        .to_lowercase()
+                        .cmp(&right.english_name.to_lowercase())
+                }
+            })
             .then_with(|| left.code.cmp(right.code))
     });
     list

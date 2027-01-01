@@ -6,28 +6,28 @@ Voice2Type uses the official supplied **Voice2Type logo** everywhere the product
 
 | Property | Value |
 | --- | --- |
-| Original file | `assets/brand/voice2type-logo.webp` (byte-for-byte copy of the supplied artwork, 59,000 bytes) |
-| Format | WebP, single frame, 1024 x 1024 px |
-| Colour mode | RGB, **no alpha channel** (`alpha extrema = 255..255`) |
-| Background | Opaque white `#FFFFFF` at the corners; the tile has a deep teal body and gold lyre/waveform emblem |
-| PNG rendering | `assets/brand/voice2type-logo-1024.png` |
+| Original file | `assets/brand/voice2type-logo.png` (byte-for-byte copy of the supplied artwork, 205,172 bytes, SHA-256 `9A2639F0DCC6C4991EE412B9BF8A96BED978A0962231F205F70755ADA4AAE3F3`) |
+| Format | PNG, single frame, 600 x 600 px |
+| Colour mode | RGBA |
+| Background | Opaque deep-teal rounded-square tile (gold lyre and pale waveform bars inside); only the four rounded corners are transparent (12,799 of 360,000 pixels, about 3.5%) |
+| Larger rendering | `assets/brand/voice2type-logo.png` is the only master; sizes from 16 to 512 px are downscaled from it |
 
-Because the source is RGB with a white background, every rasterised icon is an opaque rounded tile rather than a transparent cut-out. On dark taskbars, dark trays or dark UI surfaces the tile keeps its own white corners, which is expected and intentional: the source is never keyed, masked or re-tinted. The source is 1024 x 1024 px, well above the 256 px minimum, so no low-resolution warning applies.
+The artwork is an opaque tile with rounded transparent corners, not a transparent cut-out, so on dark or coloured surfaces it reads as a tile. Because only the corners are transparent, the source is never keyed, masked or re-tinted.
 
-At **16 px** the tile still reads as a distinct dark-teal badge with the gold lyre/headphone-shaped emblem and central waveform; it is recognisable at 100% and 400% zoom. No simplified monochrome tray variant is shipped, so the tray uses the same official artwork at 16-32 px (state is conveyed by the tray tooltip and menu, and the floating microphone keeps its own shape-plus-colour state glyphs). At **32 px and above** the emblem and waveform are clearly legible.
+**Resolution caveats.** The supplied master is 600 x 600 px. Sizes above 600 px (the 1024 px PNG and the largest ICNS entries) are upscaled from 600 px by the generator, which prints a warning; they are not native-resolution artwork. At **16 px** the tile still reads as a dark-teal rounded square with a gold shape and pale centre, but the lyre outline and the individual waveform bars blur together and are no longer distinguishable in detail. At **24 px and above** the emblem is recognisable. There is no simplified monochrome variant, so the tray uses the same artwork at 16-32 px (state is conveyed by the tray tooltip and menu, and the floating microphone keeps its own shape-plus-colour state glyphs).
 
-`tools/brand/generate_logo.py` reads the official source, copies it unchanged into `assets/brand/`, and only downsamples with Lanczos resampling to produce:
+`tools/brand/generate_logo.py` reads `assets/brand/voice2type-logo.png`, copies it unchanged into `assets/brand/`, and only resamples with multi-step Lanczos to produce:
 
 | File | Use |
 | --- | --- |
-| `assets/brand/voice2type-logo.webp` | Official source artwork, byte-for-byte copy |
-| `assets/brand/voice2type-logo-1024.png` | Lossless 1024 px rendering for documentation and high-DPI use |
-| `assets/logo/png/voice2type-{16,24,32,48,64,128,256,512,1024}.png` | App tile rasters |
+| `assets/brand/voice2type-logo.png` | Official source artwork, byte-for-byte copy |
+| `assets/logo/png/voice2type-{16,24,32,48,64,128,256,512,1024}.png` | App tile rasters (1024 px is upscaled from the 600 px master) |
 | `assets/logo/png/voice2type-32.rgba`, `voice2type-64.rgba` | Raw RGBA buffers embedded by `voice2type-ui` for the 32 px tray icon and 64 px sidebar logo |
 | `assets/logo/voice2type.ico` | Windows executable resource, installer, shortcuts (16, 24, 32, 48, 64, 128 and 256 px entries) |
-| `assets/logo/voice2type.icns` | macOS application bundle (16-1024 px PNG-based entries) |
+| `assets/logo/voice2type.icns` | macOS application bundle (16-1024 px entries; largest entries are upscaled) |
 
-The previous vector "Calliope lyre" artwork, SVG masters, monochrome exports and `voice2type-mark-*` rasters were removed. In-app state glyphs (outlined microphone, filled waveform, pause bars, warning triangle) are UI controls drawn in `crates/voice2type-ui/src/icons.rs` and `overlay.rs`; they are not brand logo variants.
+The previous vector "Calliope lyre" artwork, SVG masters, monochrome exports and `voice2type-mark-*` rasters were removed, as were the earlier WebP/1024 px PNG copies of a different logo. In-app state glyphs (outlined microphone, filled waveform, pause bars, warning triangle) are UI controls drawn in `crates/voice2type-ui/src/icons.rs` and `overlay.rs`; they are not brand logo variants.
+
 
 ## Colour palette (Aegean)
 
@@ -83,4 +83,4 @@ The theme preference is **System** (default), **Light** or **Dark**. Light and d
 python tools/brand/generate_logo.py
 ```
 
-By default the generator reads `assets/brand/voice2type-logo.webp`, the committed byte-for-byte copy of the official artwork. Pass `--source PATH` to refresh from another copy of the same official file. Requires Python 3.12+ with Pillow (`PIL`). The script rewrites the derived files under `assets/logo/` and `assets/brand/`; commit them together with any code or installer change so the executable resource, sidebar logo, tray icon and installer stay in sync.
+By default the generator reads `assets/brand/voice2type-logo.png`, the committed byte-for-byte copy of the official artwork. Pass `--source PATH` to refresh from another copy of the same official file. Requires Python 3.12+ with Pillow (`PIL`). The script rewrites the derived files under `assets/logo/` (and copies the source to `assets/brand/voice2type-logo.png`); commit them together with any code or installer change so the executable resource, sidebar logo, tray icon and installer stay in sync. Installer artwork (`packaging/windows/assets/*.bmp`) comes from `tools/brand/generate_installer_art.py`.

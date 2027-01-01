@@ -16,7 +16,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       RUSTUP_TOOLCHAIN: 1.95.0
     steps:
@@ -24,6 +24,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.95.0
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - name: Check, lint and test
@@ -32,12 +33,14 @@ jobs:
           cargo xtask lint-comments
           cargo clippy --workspace --all-targets -- -D warnings
           cargo test --workspace
-      - name: Build macOS package
+      - name: Build universal macOS package
+        env:
+          V2T_MACOS_TARGETS: aarch64-apple-darwin x86_64-apple-darwin
         run: bash packaging/macos/build.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: Voice2Type-macOS
+          name: Voice2Type-macOS-universal
           path: |
-            dist/macos/Voice2Type-*.dmg
-            dist/macos/Voice2Type-*.zip
+            dist/macos/Voice2Type-*-universal.dmg
+            dist/macos/Voice2Type-*-universal.zip
           if-no-files-found: error

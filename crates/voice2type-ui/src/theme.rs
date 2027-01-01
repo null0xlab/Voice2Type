@@ -226,7 +226,6 @@ struct FontCandidate {
     names: &'static [&'static str],
     index: u32,
     primary: bool,
-    tag: &'static str,
 }
 
 const FONT_CANDIDATES: &[FontCandidate] = &[
@@ -241,7 +240,6 @@ const FONT_CANDIDATES: &[FontCandidate] = &[
         ],
         index: 0,
         primary: true,
-        tag: "primary",
     },
     FontCandidate {
         key: "indic",
@@ -254,7 +252,6 @@ const FONT_CANDIDATES: &[FontCandidate] = &[
         ],
         index: 0,
         primary: false,
-        tag: "indic",
     },
     FontCandidate {
         key: "arabic",
@@ -265,28 +262,24 @@ const FONT_CANDIDATES: &[FontCandidate] = &[
         ],
         index: 0,
         primary: false,
-        tag: "arabic",
     },
     FontCandidate {
         key: "hebrew",
         names: &["NotoSansHebrew-Regular.ttf", "DejaVuSans.ttf"],
         index: 0,
         primary: false,
-        tag: "hebrew",
     },
     FontCandidate {
         key: "armenian",
         names: &["NotoSansArmenian-Regular.ttf", "Mshtakan.ttc"],
         index: 0,
         primary: false,
-        tag: "armenian",
     },
     FontCandidate {
         key: "georgian",
         names: &["NotoSansGeorgian-Regular.ttf", "NotoSans-Regular.ttf"],
         index: 0,
         primary: false,
-        tag: "georgian",
     },
     FontCandidate {
         key: "southeast",
@@ -298,46 +291,63 @@ const FONT_CANDIDATES: &[FontCandidate] = &[
         ],
         index: 0,
         primary: false,
-        tag: "thai",
     },
     FontCandidate {
         key: "khmer",
         names: &["KhmerUI.ttf", "NotoSansKhmer-Regular.ttf", "KhmerUIb.ttf"],
         index: 0,
         primary: false,
-        tag: "khmer",
     },
     FontCandidate {
         key: "lao",
         names: &["LaoUI.ttf", "NotoSansLao-Regular.ttf", "LaoUib.ttf"],
         index: 0,
         primary: false,
-        tag: "lao",
-    },
-    FontCandidate {
-        key: "myanmar",
-        names: &[
-            "Myanmar.ttf",
-            "MyanmarUI.ttf",
-            "NotoSansMyanmar-Regular.ttf",
-        ],
-        index: 0,
-        primary: false,
-        tag: "myanmar",
     },
     FontCandidate {
         key: "african",
-        names: &["Ebrima.ttf", "NotoSans-Regular.ttf"],
+        names: &[
+            "Ebrima.ttf",
+            "NotoSans-Regular.ttf",
+            "NotoSansEthiopic-Regular.ttf",
+        ],
         index: 0,
         primary: false,
-        tag: "ethiopic",
     },
     FontCandidate {
         key: "north_america",
         names: &["Gadugi.ttf", "NotoSansCanadianAboriginal-Regular.otf"],
         index: 0,
         primary: false,
-        tag: "cherokee",
+    },
+    FontCandidate {
+        key: "thaana",
+        names: &["mvboli.ttf", "NotoSansThaana-Regular.ttf", "MVBoli.ttf"],
+        index: 0,
+        primary: false,
+    },
+    FontCandidate {
+        key: "tibetan",
+        names: &[
+            "himalaya.ttf",
+            "MicrosoftHimalaya.ttf",
+            "NotoSerifTibetan-Regular.ttf",
+        ],
+        index: 0,
+        primary: false,
+    },
+    FontCandidate {
+        key: "myanmar",
+        names: &[
+            "mmrtext.ttf",
+            "mmrtextb.ttf",
+            "MyanmarText.ttf",
+            "Myanmar.ttf",
+            "MyanmarUI.ttf",
+            "NotoSansMyanmar-Regular.ttf",
+        ],
+        index: 0,
+        primary: false,
     },
     FontCandidate {
         key: "chinese",
@@ -351,7 +361,6 @@ const FONT_CANDIDATES: &[FontCandidate] = &[
         ],
         index: 0,
         primary: false,
-        tag: "zh",
     },
     FontCandidate {
         key: "japanese",
@@ -363,7 +372,6 @@ const FONT_CANDIDATES: &[FontCandidate] = &[
         ],
         index: 0,
         primary: false,
-        tag: "ja",
     },
     FontCandidate {
         key: "korean",
@@ -375,14 +383,12 @@ const FONT_CANDIDATES: &[FontCandidate] = &[
         ],
         index: 0,
         primary: false,
-        tag: "ko",
     },
     FontCandidate {
         key: "emoji",
         names: &["seguiemj.ttf", "AppleColorEmoji.ttc", "NotoColorEmoji.ttf"],
         index: 0,
         primary: false,
-        tag: "emoji",
     },
 ];
 
@@ -457,62 +463,8 @@ fn find_font(files: &[PathBuf], names: &[&str]) -> Option<PathBuf> {
     None
 }
 
-fn script_matches(tag: &str, code: &str) -> bool {
-    let base = code.split(['-', '_']).next().unwrap_or(code);
-    match tag {
-        "indic" => matches!(
-            base,
-            "as" | "bn"
-                | "bho"
-                | "brx"
-                | "doi"
-                | "gu"
-                | "hi"
-                | "kn"
-                | "kok"
-                | "ks"
-                | "mai"
-                | "ml"
-                | "mni"
-                | "mr"
-                | "ne"
-                | "or"
-                | "pa"
-                | "sa"
-                | "sat"
-                | "ta"
-                | "te"
-        ),
-        "arabic" => matches!(
-            base,
-            "ar" | "ars" | "ckb" | "dv" | "fa" | "ks" | "ps" | "sd" | "ug" | "ur"
-        ),
-        "hebrew" => matches!(base, "he" | "yi"),
-        "armenian" => base == "hy",
-        "georgian" => base == "ka",
-        "thai" => base == "th",
-        "khmer" => base == "km",
-        "lao" => base == "lo",
-        "myanmar" => base == "my",
-        "ethiopic" => matches!(base, "am" | "ti"),
-        "cherokee" => base == "chr",
-        "zh" => code.starts_with("zh") || matches!(base, "yue"),
-        "ja" => base == "ja",
-        "ko" => base == "ko",
-        _ => false,
-    }
-}
-
-fn needs_tag(tag: &str, ui: &str, speech: &str) -> bool {
-    if tag == "primary" {
-        return true;
-    }
-    script_matches(tag, ui) || script_matches(tag, speech)
-}
-
-pub fn install_fonts_for(ctx: &Context, speech_language: &str) -> usize {
+pub fn install_fonts_for(ctx: &Context, _speech_language: &str) -> usize {
     let mut fonts = FontDefinitions::default();
-    let ui_code = i18n::ui_language().code;
     let mut files = Vec::new();
     for dir in font_dirs() {
         collect_font_files(&dir, 0, &mut files);
@@ -521,9 +473,6 @@ pub fn install_fonts_for(ctx: &Context, speech_language: &str) -> usize {
     let mut loaded = 0usize;
     let mut fallback_families = Vec::new();
     for candidate in FONT_CANDIDATES {
-        if !needs_tag(candidate.tag, ui_code, speech_language) {
-            continue;
-        }
         let Some(path) = find_font(&files, candidate.names) else {
             continue;
         };
@@ -663,39 +612,48 @@ pub fn row_ui<R>(
     ui: &mut egui::Ui,
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::InnerResponse<R> {
-    if i18n::ui_is_rtl() {
-        ui.with_layout(
-            egui::Layout::right_to_left(egui::Align::Center),
-            add_contents,
-        )
-    } else {
-        ui.horizontal(add_contents)
-    }
+    ui.horizontal(add_contents)
 }
 
 pub fn trailing<R>(
     ui: &mut egui::Ui,
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::InnerResponse<R> {
-    if i18n::ui_is_rtl() {
-        ui.with_layout(
-            egui::Layout::left_to_right(egui::Align::Center),
-            add_contents,
-        )
-    } else {
-        ui.with_layout(
-            egui::Layout::right_to_left(egui::Align::Center),
-            add_contents,
-        )
-    }
+    ui.with_layout(
+        egui::Layout::right_to_left(egui::Align::Center),
+        add_contents,
+    )
 }
 
 pub fn body_layout(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
-    if i18n::ui_is_rtl() {
-        ui.with_layout(egui::Layout::top_down(egui::Align::Max), add_contents);
-    } else {
-        add_contents(ui);
-    }
+    add_contents(ui);
+}
+
+pub fn elide_galley(
+    painter: &egui::Painter,
+    text: &str,
+    font: FontId,
+    color: Color32,
+    max_width: f32,
+) -> std::sync::Arc<egui::Galley> {
+    crate::bidi::bidi_elide_galley(painter, text, font, color, max_width)
+}
+
+pub fn trailing_label(
+    ui: &mut egui::Ui,
+    text: &str,
+    size: f32,
+    color: Color32,
+    max_width: Option<f32>,
+) -> egui::Response {
+    let font = FontId::proportional(size);
+    let galley = match max_width {
+        Some(width) => elide_galley(ui.painter(), text, font, color, width),
+        None => crate::bidi::bidi_galley(ui.painter(), text, font, color),
+    };
+    let (rect, response) = ui.allocate_exact_size(galley.size(), egui::Sense::hover());
+    ui.painter().galley(rect.left_top(), galley, color);
+    response
 }
 
 pub fn heading(text: &str) -> RichText {
@@ -714,19 +672,17 @@ pub fn muted(text: &str) -> RichText {
     RichText::new(text).size(12.5)
 }
 
-pub fn primary_button(palette: &Palette, text: &str) -> egui::Button<'static> {
-    egui::Button::new(
-        RichText::new(text.to_string())
-            .size(14.0)
-            .strong()
-            .color(palette.on_primary),
-    )
-    .fill(palette.primary)
-    .stroke(Stroke::NONE)
+pub fn primary_button(
+    palette: &Palette,
+    text: impl Into<egui::WidgetText>,
+) -> egui::Button<'static> {
+    egui::Button::new(text)
+        .fill(palette.primary)
+        .stroke(Stroke::NONE)
 }
 
-pub fn secondary_button(text: &str) -> egui::Button<'static> {
-    egui::Button::new(RichText::new(text.to_string()).size(14.0))
+pub fn secondary_button(text: impl Into<egui::WidgetText>) -> egui::Button<'static> {
+    egui::Button::new(text)
 }
 
 pub fn with_alpha(color: Color32, alpha: f32) -> Color32 {

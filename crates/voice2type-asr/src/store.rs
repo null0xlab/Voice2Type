@@ -1,6 +1,7 @@
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -277,7 +278,25 @@ impl ModelStore {
         write_atomic(&self.registry_path(), &bytes)
     }
 
+    pub fn update_registry(
+        &self,
+        update: impl FnOnce(&mut Registry),
+    ) -> Result<Registry, StoreError> {
+        static REGISTRY_LOCK: Mutex<()> = Mutex::new(());
+        let _guard = REGISTRY_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut registry = self.load_registry()?;
+        update(&mut registry);
+        self.save_registry(&registry)?;
+        Ok(registry)
+    }
+
     pub fn remove_pack(&self, pack_id: &str) -> Result<Option<InstalledPack>, StoreError> {
+        static REGISTRY_LOCK: Mutex<()> = Mutex::new(());
+        let _guard = REGISTRY_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut registry = self.load_registry()?;
         let removed = registry.remove_pack(pack_id);
         let dir = self.pack_dir(pack_id);

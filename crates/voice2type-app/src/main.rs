@@ -3,6 +3,7 @@
 mod asr_worker;
 mod audio;
 mod cli;
+mod config_saver;
 mod controller;
 mod download_worker;
 mod injector;
@@ -191,6 +192,7 @@ fn launch(
             Ok(Box::new(host))
         }),
     );
+    config_saver::flush();
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(eframe::Error::AppCreation(error)) => match error.downcast_ref::<StartError>() {

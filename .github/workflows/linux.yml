@@ -15,17 +15,28 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    name: Linux ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     env:
       RUSTUP_TOOLCHAIN: 1.95.0
+      V2T_REQUIRE_ALL_GLYPHS: "1"
     steps:
       - uses: actions/checkout@v4
-      - name: Install system libraries
+      - name: Install system libraries and fonts
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libgtk-3-dev libayatana-appindicator3-dev libasound2-dev libxdo-dev pkg-config
+            libgtk-3-dev libayatana-appindicator3-dev libasound2-dev libxdo-dev pkg-config rpm \
+            fonts-noto-core fonts-noto-extra fonts-noto-ui-core fonts-noto-cjk fonts-noto-color-emoji
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.95.0
@@ -41,8 +52,9 @@ jobs:
         run: bash packaging/linux/build.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: Voice2Type-Linux
+          name: Voice2Type-Linux-${{ matrix.arch }}
           path: |
             dist/linux/Voice2Type-*.deb
+            dist/linux/Voice2Type-*.rpm
             dist/linux/Voice2Type-*.tar.gz
           if-no-files-found: error

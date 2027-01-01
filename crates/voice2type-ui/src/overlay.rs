@@ -8,6 +8,7 @@ use egui::{
 
 use voice2type_core::i18n::{t, tf, ui_is_rtl};
 
+use crate::bidi::{has_rtl, paint_bidi_text, text_base_is_rtl, wrapped_bidi_galleys};
 use crate::theme::{MicState, Palette, with_alpha};
 
 pub const MENU_WIDTH: f32 = 252.0;
@@ -316,20 +317,31 @@ pub fn compute_layout(
     if model.visible && model.live_text && !model.bubble_text.trim().is_empty() {
         let font = FontId::proportional(13.5);
         let text = model.bubble_text.clone();
-        let galley = ctx.fonts_mut(|fonts| {
-            fonts.layout(
-                text,
-                font.clone(),
-                Color32::WHITE,
-                BUBBLE_MAX_WIDTH - 2.0 * BUBBLE_PADDING_X,
-            )
-        });
+        let text_max_width = BUBBLE_MAX_WIDTH - 2.0 * BUBBLE_PADDING_X;
         let line_height = ctx.fonts_mut(|fonts| fonts.row_height(&font));
-        let text_width = galley
-            .size()
-            .x
-            .min(BUBBLE_MAX_WIDTH - 2.0 * BUBBLE_PADDING_X);
-        let text_height = galley.size().y.min(2.0 * line_height);
+        let (text_width, text_height) = if has_rtl(&text) {
+            let galleys =
+                wrapped_bidi_galleys(ctx, &text, font.clone(), Color32::WHITE, text_max_width, 2);
+            let width = galleys
+                .iter()
+                .map(|galley| galley.size().x)
+                .fold(0.0_f32, f32::max)
+                .min(text_max_width);
+            let height: f32 = galleys
+                .iter()
+                .map(|galley| galley.size().y)
+                .sum::<f32>()
+                .min(2.0 * line_height);
+            (width, height)
+        } else {
+            let galley = ctx.fonts_mut(|fonts| {
+                fonts.layout(text, font.clone(), Color32::WHITE, text_max_width)
+            });
+            (
+                galley.size().x.min(text_max_width),
+                galley.size().y.min(2.0 * line_height),
+            )
+        };
         let w = (text_width + 2.0 * BUBBLE_PADDING_X).clamp(72.0, BUBBLE_MAX_WIDTH);
         let h = text_height + 2.0 * BUBBLE_PADDING_Y;
         let mut left = c.x - w * 0.5;
@@ -759,7 +771,8 @@ fn paint_language_badge(
         Stroke::new(1.0, with_alpha(palette.border_strong, opacity)),
         egui::StrokeKind::Inside,
     );
-    painter.text(
+    paint_bidi_text(
+        painter,
         badge.rect.center(),
         Align2::CENTER_CENTER,
         &badge.text,
@@ -806,22 +819,37 @@ fn paint_bubble(painter: &Painter, bubble: &BubbleLayout, palette: &Palette, opa
     let font = FontId::proportional(13.5);
     let wrap =
         (BUBBLE_MAX_WIDTH - 2.0 * BUBBLE_PADDING_X).min(rect.width() - 2.0 * BUBBLE_PADDING_X);
-    let mut galley = painter.layout(bubble.text.clone(), font, text_color, wrap);
-    let max_height = 2.0 * bubble.line_height;
-    if galley.size().y > max_height + 0.5 {
-        let mut job = egui::text::LayoutJob::simple(
-            bubble.text.clone(),
-            FontId::proportional(13.5),
-            text_color,
-            wrap,
-        );
-        job.wrap.max_rows = 2;
-        job.wrap.break_anywhere = false;
-        job.wrap.overflow_character = Some('…');
-        galley = painter.layout_job(job);
-    }
     let clipped = painter.with_clip_rect(inner);
-    clipped.galley(inner.min, galley, text_color);
+    if has_rtl(&bubble.text) {
+        let galleys = wrapped_bidi_galleys(painter.ctx(), &bubble.text, font, text_color, wrap, 2);
+        let rtl = text_base_is_rtl(&bubble.text);
+        let mut y = inner.top();
+        for galley in galleys {
+            let x = if rtl {
+                inner.right() - galley.size().x
+            } else {
+                inner.left()
+            };
+            clipped.galley(Pos2::new(x, y), galley.clone(), text_color);
+            y += galley.size().y;
+        }
+    } else {
+        let mut galley = painter.layout(bubble.text.clone(), font, text_color, wrap);
+        let max_height = 2.0 * bubble.line_height;
+        if galley.size().y > max_height + 0.5 {
+            let mut job = egui::text::LayoutJob::simple(
+                bubble.text.clone(),
+                FontId::proportional(13.5),
+                text_color,
+                wrap,
+            );
+            job.wrap.max_rows = 2;
+            job.wrap.break_anywhere = false;
+            job.wrap.overflow_character = Some('…');
+            galley = painter.layout_job(job);
+        }
+        clipped.galley(inner.min, galley, text_color);
+    }
 }
 
 fn paint_menu(painter: &Painter, model: &OverlayModel, layout: &OverlayLayout, palette: &Palette) {
@@ -847,7 +875,8 @@ fn paint_menu(painter: &Painter, model: &OverlayModel, layout: &OverlayLayout, p
                 with_alpha(palette.text, 0.42)
             };
             if rtl {
-                painter.text(
+                paint_bidi_text(
+                    painter,
                     Pos2::new(row.rect.right() - 12.0, row.rect.center().y),
                     Align2::RIGHT_CENTER,
                     &row.label,
@@ -855,7 +884,8 @@ fn paint_menu(painter: &Painter, model: &OverlayModel, layout: &OverlayLayout, p
                     text_color,
                 );
             } else {
-                painter.text(
+                paint_bidi_text(
+                    painter,
                     Pos2::new(row.rect.left() + 12.0, row.rect.center().y),
                     Align2::LEFT_CENTER,
                     &row.label,
@@ -882,7 +912,8 @@ fn paint_menu(painter: &Painter, model: &OverlayModel, layout: &OverlayLayout, p
                 {
                     let label = &active_language.label;
                     if rtl {
-                        painter.text(
+                        paint_bidi_text(
+                            painter,
                             Pos2::new(arrow_x + 12.0, cy),
                             Align2::LEFT_CENTER,
                             label,
@@ -890,7 +921,8 @@ fn paint_menu(painter: &Painter, model: &OverlayModel, layout: &OverlayLayout, p
                             palette.text_muted,
                         );
                     } else {
-                        painter.text(
+                        paint_bidi_text(
+                            painter,
                             Pos2::new(arrow_x - 12.0, cy),
                             Align2::RIGHT_CENTER,
                             label,
@@ -932,7 +964,8 @@ fn paint_menu(painter: &Painter, model: &OverlayModel, layout: &OverlayLayout, p
                 palette.text_muted
             };
             if rtl {
-                painter.text(
+                paint_bidi_text(
+                    painter,
                     Pos2::new(row.rect.right() - 12.0, row.rect.center().y),
                     Align2::RIGHT_CENTER,
                     &row.label,
@@ -940,7 +973,8 @@ fn paint_menu(painter: &Painter, model: &OverlayModel, layout: &OverlayLayout, p
                     text_color,
                 );
             } else {
-                painter.text(
+                paint_bidi_text(
+                    painter,
                     Pos2::new(row.rect.left() + 12.0, row.rect.center().y),
                     Align2::LEFT_CENTER,
                     &row.label,
@@ -957,7 +991,8 @@ fn paint_menu(painter: &Painter, model: &OverlayModel, layout: &OverlayLayout, p
                 painter.circle_filled(Pos2::new(dot_x, row.rect.center().y), 4.0, palette.accent);
             } else if !row.note.is_empty() {
                 if rtl {
-                    painter.text(
+                    paint_bidi_text(
+                        painter,
                         Pos2::new(row.rect.left() + 12.0, row.rect.center().y),
                         Align2::LEFT_CENTER,
                         &row.note,
@@ -965,7 +1000,8 @@ fn paint_menu(painter: &Painter, model: &OverlayModel, layout: &OverlayLayout, p
                         palette.text_faint,
                     );
                 } else {
-                    painter.text(
+                    paint_bidi_text(
+                        painter,
                         Pos2::new(row.rect.right() - 12.0, row.rect.center().y),
                         Align2::RIGHT_CENTER,
                         &row.note,

@@ -55,6 +55,8 @@ fn snapshot() -> SettingsSnapshot {
                 DownloadRowStatus::Downloading {
                     downloaded: 12_000_000,
                     total: 30_000_000,
+                    speed_bps: 4_200_000,
+                    eta_secs: Some(4),
                 }
             } else {
                 DownloadRowStatus::NotInstalled
@@ -82,9 +84,10 @@ fn run_frame(
     raw: RawInput,
 ) -> f64 {
     let started = Instant::now();
-    let output = ctx.run_ui(raw, |ui| {
+    let mut output = ctx.run_ui(raw, |ui| {
         let _ = settings_ui(ui, ui_state, snapshot);
     });
+    output.textures_delta.clear();
     if std::env::var_os("V2T_BENCH_REPAINT").is_some() {
         let delay = output
             .viewport_output
@@ -192,7 +195,7 @@ fn main() {
         };
         let mut samples = Vec::new();
         let mut visited = Vec::new();
-        let ys = [118.0_f32, 174.0, 229.0, 281.0];
+        let ys = [108.0_f32, 160.0, 212.0, 264.0];
         for (index, y) in ys.iter().enumerate() {
             let pos = Pos2::new(120.0, *y);
             let _ = run_frame(
@@ -266,13 +269,17 @@ fn main() {
         summarize("resize_languages", samples);
     }
     {
+        let ctx = egui::Context::default();
+        init_context(&ctx);
+        let _ = voice2type_ui::install_fonts_for(&ctx, "en");
+        time = 0.0;
         let mut ui_state = SettingsUi {
             tab: SettingsTab::Languages,
             ..Default::default()
         };
-        let mut opened = None;
-        'outer: for y in (100..=180).step_by(4) {
-            for x in (1040..=1170).step_by(6) {
+        let mut focused = None;
+        'outer: for y in (70..=150).step_by(8) {
+            for x in (290..=620).step_by(20) {
                 let pos = Pos2::new(x as f32, y as f32);
                 time += 1.0 / 60.0;
                 let _ = run_frame(
@@ -300,31 +307,45 @@ fn main() {
                     &ctx,
                     &mut ui_state,
                     &snapshot,
-                    raw_input(time, screen, Vec::new()),
+                    raw_input(time, screen, vec![Event::Text("e".to_string())]),
                 );
-                if egui::Popup::is_any_open(&ctx) {
-                    opened = Some(pos);
+                if ui_state.search == "e" {
+                    focused = Some(pos);
                     break 'outer;
                 }
             }
         }
-        println!("dropdown_opened_at={opened:?}");
-        if opened.is_some() {
-            let mut samples = Vec::new();
-            for i in 0..180 {
-                time += 1.0 / 60.0;
-                let pos = Pos2::new(520.0 + (i % 40) as f32, 300.0 + (i % 7) as f32 * 12.0);
-                let ms = run_frame(
-                    &ctx,
-                    &mut ui_state,
-                    &snapshot,
-                    raw_input(time, screen, vec![move_to(pos)]),
-                );
-                if i >= 10 {
-                    samples.push(ms);
-                }
+        println!("search_focused_at={focused:?}");
+        assert!(focused.is_some(), "languages search field was not focused");
+        ui_state.search.clear();
+        let mut samples = Vec::new();
+        for i in 0..180 {
+            time += 1.0 / 60.0;
+            let events = if i % 30 == 15 {
+                vec![Event::Key {
+                    key: egui::Key::Backspace,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers::NONE,
+                }]
+            } else if i % 30 < 10 {
+                vec![Event::Text(
+                    "en".chars().nth((i % 30 % 2) as usize).unwrap().to_string(),
+                )]
+            } else {
+                Vec::new()
+            };
+            let ms = run_frame(
+                &ctx,
+                &mut ui_state,
+                &snapshot,
+                raw_input(time, screen, events),
+            );
+            if i >= 10 {
+                samples.push(ms);
             }
-            summarize("dropdown_open", samples);
         }
+        summarize("languages_search_typing", samples);
     }
 }

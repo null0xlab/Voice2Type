@@ -8,8 +8,9 @@ pub use audio::{
     parse_wav_bytes, resample, wav_bytes_to_16k_mono,
 };
 pub use download::{
-    DownloadError, DownloadOutcome, DownloadProgress, PartMeta, ProgressSink, download_pack,
-    download_shared_vad, install_local_compressed, install_local_uncompressed,
+    DEFAULT_SEGMENT_COUNT, DownloadError, DownloadOutcome, DownloadProgress, PartMeta,
+    ProgressSink, download_pack, download_shared_vad, install_local_compressed,
+    install_local_uncompressed, remove_partial_download, segment_count_for,
 };
 pub use engine::{
     AsrError, AsrSession, AsrWord, EngineConfig, Eou, FileTranscript, LoadedModel, SAMPLE_RATE,

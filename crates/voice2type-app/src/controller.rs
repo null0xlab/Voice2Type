@@ -521,10 +521,7 @@ impl Controller {
     }
 
     fn persist(&mut self) {
-        if let Err(error) = voice2type_core::config::save_to(&self.paths.config_file, &self.config)
-        {
-            crate::logging::error(format!("Could not save configuration: {error}"));
-        }
+        crate::config_saver::save(&self.paths.config_file, &self.config);
     }
 
     fn target_key(snapshot: &TargetSnapshot) -> String {
