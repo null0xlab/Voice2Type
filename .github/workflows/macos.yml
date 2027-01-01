@@ -37,7 +37,7 @@ jobs:
         env:
           V2T_MACOS_TARGETS: aarch64-apple-darwin x86_64-apple-darwin
         run: bash packaging/macos/build.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Voice2Type-macOS-universal
           path: |

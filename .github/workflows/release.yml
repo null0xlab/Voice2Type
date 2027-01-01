@@ -36,7 +36,7 @@ jobs:
           cargo build --release
           mkdir -p dist/windows
           MSYS2_ARG_CONV_EXCL='*' makensis /V2 packaging/windows/voice2type.nsi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Voice2Type-Windows
           path: dist/windows/Voice2Type-Setup-*.exe
@@ -69,7 +69,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Build Linux packages
         run: bash packaging/linux/build.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Voice2Type-Linux-${{ matrix.arch }}
           path: |
@@ -94,7 +94,7 @@ jobs:
         env:
           V2T_MACOS_TARGETS: aarch64-apple-darwin x86_64-apple-darwin
         run: bash packaging/macos/build.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Voice2Type-macOS-universal
           path: |
