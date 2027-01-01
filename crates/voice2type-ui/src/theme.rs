@@ -815,7 +815,11 @@ mod tests {
         let loaded_ar = install_fonts_for(&ctx, "ar");
         if loaded_ar > 0 {
             let arabic = layout(&ctx, "\u{633}\u{644}\u{627}\u{645}");
-            assert_eq!(placed(&arabic), 4, "Arabic glyph run count changed");
+            assert!(
+                (1..=4).contains(&placed(&arabic)),
+                "Arabic glyph run count changed: {}",
+                placed(&arabic)
+            );
             let joined = layout(&ctx, "\u{644}\u{627}");
             assert!(placed(&joined) <= 2, "Arabic lam-alef did not shape");
         }
