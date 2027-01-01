@@ -2,9 +2,9 @@
 
 All notable changes to Voice2Type are documented in this file.
 
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic versioning once releases are published. The workspace version is currently `0.1.0` and no GitHub Release has been published yet.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic versioning. The first public release is [Voice2Type 0.1.0](https://github.com/null0xlab/Voice2Type/releases/tag/v0.1.0) on 2027-01-01.
 
-## [Unreleased]
+## [0.1.0] - 2027-01-01
 
 ### Added
 
@@ -22,7 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Floating microphone host with size, opacity, position memory and live bubble; tray icon, tray menu and hidden-microphone mode.
 - Single-instance lock, line-framed local IPC, CLI forwarding (`--settings`, `--quit`, `--action`, `--trigger`, `--autostart`, `--diagnose`, `--autostart-status`, `--version`, `--help`) and bounded operational logging without audio or transcripts.
 - M0 evidence reports in `docs/reports/`, performance records in `docs/benchmarks/2027-01-01-windows-x86_64.md` with before/after measurements, and verification notes in `IMPLEMENTATION_LOG.md` and `docs/TESTING.md`.
-- `cargo xtask lint-comments` comment linter, `deny.toml`, local gate script, Windows/Linux/macOS CI workflows, Dependabot configuration, issue forms and pull request template.
+- `cargo xtask lint-comments` comment linter, `deny.toml`, local gate script, Windows/Linux/macOS CI workflows, a tag-triggered release workflow that builds on each OS and publishes the installer, Linux and macOS packages plus `SHA256SUMS` to GitHub Releases, Dependabot configuration, issue forms and pull request template.
 - Open-source project documentation: MIT `LICENSE`, `NOTICE`, README in the reference voice2txt style, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, architecture, privacy, platform support, localization, brand guide and testing docs.
 
 ### Changed
@@ -47,6 +47,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Only the Windows backend is implemented and runtime-verified; macOS and Linux have partial, unverified port scaffolds that compile and package in CI. Linux Wayland capability tiers, portals and layer-shell are not implemented.
 - The Bengali short fixture does not match the FLEURS reference exactly in surface form (numerals, spacing and punctuation); Bengali finalization latency remains above the 450 ms target and needs reference-hardware investigation.
 - One-off listening silence CPU is 30.55% of one core and loaded continuous silence is 3.4%; a committed benchmark harness, 60-second p50/p95 runs, wakeups, battery and 30-minute network audits remain open.
-- The Windows installer is unsigned, no GitHub Release is published yet, and upgrade-in-place/clean-machine uninstall have not been tested.
+- The Windows installer is unsigned, and upgrade-in-place/clean-machine uninstall have not been tested. Linux and macOS release assets are structural previews and are not runtime-verified.
 - Interface translations are machine-generated and need native-speaker review for quality, especially long hints, errors and low-resource languages.
 - Live Hugging Face downloads and full end-to-end dictation into third-party editors/browsers are not yet covered by scripted verification on this machine.

@@ -13,6 +13,7 @@ A free, open-source **desktop voice-typing app for Windows** - offline, system-w
 [![Local speech only](https://img.shields.io/badge/Speech-Local%20only-2D6B50)](#privacy)
 [![Interface languages](https://img.shields.io/badge/Interface-249%20languages-1F4E5F)](#languages)
 [![CI](https://github.com/null0xlab/Voice2Type/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/null0xlab/Voice2Type/actions/workflows/windows.yml)
+[![Release](https://img.shields.io/github/v/release/null0xlab/Voice2Type)](https://github.com/null0xlab/Voice2Type/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 [Quick Start](#quick-start) · [Features](#why-voice2type) · [Shortcuts](#shortcuts) · [Languages](#languages) · [Documentation](#documentation) · [Contributing](CONTRIBUTING.md)
@@ -31,21 +32,31 @@ A free, open-source **desktop voice-typing app for Windows** - offline, system-w
 
 ## Quick Start
 
+### Download a release
+
+All installers are published on [GitHub Releases](https://github.com/null0xlab/Voice2Type/releases/latest) together with checksums (`SHA256SUMS`) and GitHub's automatically attached source-code archives. The [Actions](https://github.com/null0xlab/Voice2Type/actions) tab keeps CI build artifacts for testing, but Releases is the place to download and install.
+
+| Platform | Release asset(s) | Status |
+| --- | --- | --- |
+| Windows 11 x86-64 | `Voice2Type-Setup-0.1.0.exe` | **Implemented and runtime-verified.** Per-user installer, 60 installer languages, no bundled speech models. |
+| Linux x86-64 | `Voice2Type-0.1.0-amd64.deb`, `Voice2Type-0.1.0-linux-amd64.tar.gz` | **Preview scaffold, not runtime-verified.** Built on Ubuntu CI; overlay, target checks and system watcher are incomplete. |
+| macOS | `Voice2Type-0.1.0.dmg`, `Voice2Type-0.1.0.zip` | **Preview scaffold, not runtime-verified.** Ad-hoc signed only, not notarized; overlay, target checks and system watcher are incomplete. |
+| Source code | `Source code (zip)`, `Source code (tar.gz)` on the release page | Full repository snapshot for the release tag; use `git clone` for history. |
+
 ### Install on Windows (recommended)
 
-1. Download `Voice2Type-Setup-0.1.0.exe` from the [Actions](https://github.com/null0xlab/Voice2Type/actions/workflows/windows.yml) tab (artifact **Voice2Type-Windows**) of the latest `main` build, or build it locally with the steps below.
-2. Run the installer. It installs for your user account into `%LOCALAPPDATA%\Programs\Voice2Type`; administrator rights are not required. The installer asks for your language from 60 translated NSIS languages.
-3. On first launch the three-step setup opens:
+1. Download `Voice2Type-Setup-0.1.0.exe` from the [Releases](https://github.com/null0xlab/Voice2Type/releases/latest) page and run it. It installs for your user account into `%LOCALAPPDATA%\Programs\Voice2Type`; administrator rights are not required. The installer asks for your language from 60 translated NSIS languages.
+2. On first launch the three-step setup opens:
    - **Language:** choose your dictation language, select one or more TinyASR packs and wait for them to download and verify.
    - **Shortcut and microphone:** test the microphone, confirm or change the Talk shortcut and choose the floating mic size.
    - **Startup:** decide whether Voice2Type starts when you sign in.
-4. Put the cursor into any text field and press **Ctrl + Alt + Space** (or click the floating microphone) and start speaking.
+3. Put the cursor into any text field and press **Ctrl + Alt + Space** (or click the floating microphone) and start speaking.
 
 > **Installer notes.** The installer is not code-signed yet, so Windows SmartScreen may ask you to confirm. Uninstalling removes the program, Start Menu shortcuts and registry entries but keeps your settings, logs and downloaded models in your user profile. The installer can be built locally with `powershell -NoProfile -ExecutionPolicy Bypass -File packaging\windows\build.ps1` (requires `makensis` on `PATH`).
 
 ### macOS and Linux (not yet supported)
 
-There is no supported macOS or Linux install yet. The repository contains partial platform scaffolding and CI workflows that build a `.dmg`/`.zip` for macOS and a `.deb`/`.tar.gz` for Linux, but the floating overlay, accessibility target checks, password-field detection and system watcher are not implemented there and those builds have not been runtime-verified. See [Platform Support](#platform-support) and [docs/PLATFORM_SUPPORT.md](docs/PLATFORM_SUPPORT.md).
+The release page includes `.deb`/`.tar.gz` packages for Linux and `.dmg`/`.zip` packages for macOS so the shared port scaffold can be tried, but these are **unverified developer previews**, not supported dictation runtimes. The floating overlay, accessibility target checks, password-field detection and system watcher are not implemented on those platforms. See [Platform Support](#platform-support), [docs/PLATFORM_SUPPORT.md](docs/PLATFORM_SUPPORT.md) and the [v0.1.0 release notes](docs/releases/0.1.0.md).
 
 ### Build from source
 
@@ -167,7 +178,7 @@ Fixes behind these numbers: the main eframe loop now schedules event-driven repa
 | macOS (arm64 / x86-64) | **Partial port / unverified.** Platform module scaffolding (clipboard, enigo text/paste injection, global hotkeys, autostart, fallback monitor info, eframe UI, localization) and packaging/CI workflow exist, but the floating overlay, accessibility target checks, password-field detection and system watcher are not implemented. Not a supported runtime yet. |
 | Linux X11 / Wayland | **Partial port / unverified.** Same shared scaffolding as macOS plus clipboard-rs/enigo dependencies and `.deb`/tarball packaging in CI. No X11/Wayland overlay, focus or target inspection, portals or layer-shell host exist. Not a supported runtime yet. |
 
-Windows is the only runtime that has been tested by the maintainers. Linux and macOS are built and packaged in GitHub Actions as a structural porting baseline; see [docs/PLATFORM_SUPPORT.md](docs/PLATFORM_SUPPORT.md) for the exact feature matrix and known gaps.
+Windows is the only runtime that has been tested by the maintainers. Linux and macOS are built and packaged by CI and attached to GitHub Releases as structural port previews; see [docs/PLATFORM_SUPPORT.md](docs/PLATFORM_SUPPORT.md) for the exact feature matrix and known gaps.
 
 ## Troubleshooting
 
@@ -177,7 +188,7 @@ Windows is the only runtime that has been tested by the maintainers. Linux and m
 - **A shortcut does nothing.** Another app may own the chord. Open **Settings → Shortcuts** to see the conflict and choose another binding; duplicate and reserved chords are rejected.
 - **Text in some scripts renders as boxes.** Voice2Type loads system fonts at runtime; install the matching OS language font pack (for example Nirmala UI/Noto for Indic scripts or the CJK/Arabic font features for your Windows edition) and restart the app.
 - **SmartScreen warns about the installer.** The installer is not code-signed; choose **More info → Run anyway**, or build it yourself from this repository.
-- **Unsigned release status.** No GitHub Release is published yet; Actions build artifacts are the current distribution channel.
+- **Unsigned release status.** Release installers are published on [GitHub Releases](https://github.com/null0xlab/Voice2Type/releases/latest) but are not code-signed. The Windows installer is the supported asset; Linux and macOS assets are unverified port previews.
 
 ## Documentation
 

@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Voice2Type is pre-release software. Only the current development line on the default branch is supported for security fixes. Windows 11 x86-64 is the only implemented and runtime-verified backend. macOS and Linux have partial, unverified port scaffolds built and packaged by CI that are not supported runtimes. The Windows installer is unsigned and distributed through GitHub Actions artifacts; no signed GitHub Release has been published yet.
+Voice2Type is pre-release software. Only the current development line on the default branch is supported for security fixes. Windows 11 x86-64 is the only implemented and runtime-verified backend. macOS and Linux have partial, unverified port scaffolds built and packaged by CI that are not supported runtimes. The Windows installer is unsigned and distributed through GitHub Releases and GitHub Actions artifacts; no signed release exists yet.
 
 | Version | Supported |
 | --- | --- |

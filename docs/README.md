@@ -12,6 +12,7 @@ Start with the [README](../README.md) for install, build, usage, privacy and pla
 | [LOCALIZATION.md](LOCALIZATION.md) | Interface catalogs, validation, machine-translation policy, installer languages and contributor corrections |
 | [BRAND_GUIDE.md](BRAND_GUIDE.md) | Calliope lyre mark, Aegean palette, state icons and logo usage rules |
 | [TESTING.md](TESTING.md) | Automated gates, unit coverage, CI, installer verification, manual smoke checks and M0 probes |
+| [releases/](releases/) | Per-version release notes and platform download/status tables |
 | [benchmarks/](benchmarks/) | Dated measurement records with methods, before/after results and explicitly listed missing metrics |
 | [reports/](reports/) | M0 evidence JSON from the POC and platform probes |
 

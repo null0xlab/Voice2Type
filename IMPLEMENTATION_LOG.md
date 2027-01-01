@@ -18,7 +18,7 @@ This log records what was actually built, what was measured, which gates were ru
 | M2 continuous listening, full settings, lifecycle | Implemented; acceptance matrix partly executed | Five-tab settings, three-step onboarding, interface localization, preview, continuous mode, tray, hidden mic and switch-language shortcut implemented |
 | M3 macOS / Linux X11 | Partial scaffold, not runtime-verified | `src/macos` and `src/linux` share clipboard/injection/hotkeys/autostart and compile/package in CI; no native overlay, accessibility target checks, watcher or monitor enumeration yet |
 | M4 Linux Wayland | Not implemented | No capability tiers, portals, layer-shell host or compositor tests; same partial scaffold as Linux X11 |
-| M5 release hardening and packaging | Windows installer built and smoke-tested; signing/open items remain | NSIS 3 per-user installer with 60 languages, uninstall preserving profile; unsigned; no GitHub Release; SBOM and full acceptance/benchmark matrices open |
+| M5 release hardening and packaging | Windows installer built, smoke-tested and published in GitHub Release v0.1.0; signing/open items remain | NSIS 3 per-user installer with 60 languages, uninstall preserving profile; unsigned; GitHub Release also carries Linux/macOS preview packages, `SHA256SUMS` and source archives; SBOM and full acceptance/benchmark matrices open |
 | M6 post-0.1 candidates | Not started | Out of scope for 0.1 |
 
 ## 2. Environment used for verification
@@ -46,7 +46,7 @@ No macOS or Linux machine was available. Nothing in this log was measured at run
 - `tools/brand/generate_logo.py`: one vector geometry generating all Calliope SVGs, PNG sizes, monochrome/tray exports, `.ico` and `.icns` under `assets/logo/`.
 - `locales/`: `languages.json` (249 languages, no `auto`), `ui/en.json` and 248 locale catalogs with 244 keys each, plus `dynamic-keys.txt` and `installer-keys.txt`.
 - `packaging/`: Windows NSIS installer and generated 60-language includes; Linux `.deb`/tarball build script and desktop entry; macOS `.app`/`.dmg`/`.zip` build script and Info.plist.
-- `.github/workflows/`: Windows gates + installer artifact (with `workflow_dispatch`), Linux and macOS structural build/package workflows; Dependabot, issue forms and PR template.
+- `.github/workflows/`: Windows gates + installer artifact, Linux and macOS structural build/package workflows, and a tag-triggered `release.yml` that builds on each OS and publishes the installers, packages, `SHA256SUMS` and source archives to GitHub Releases; Dependabot, issue forms and PR template.
 - Documentation: [README.md](README.md) in the style of the reference voice2txt project, [docs/LOCALIZATION.md](docs/LOCALIZATION.md), [docs/BRAND_GUIDE.md](docs/BRAND_GUIDE.md), updated architecture, privacy, platform, testing, index, [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [NOTICE](NOTICE) and single [LICENSE](LICENSE) (MIT).
 - Unchanged from baseline: vendored TinyASR, FLEURS audio fixtures, M0 evidence JSON, issue/PR templates, `deny.toml`, `.cargo/config.toml`, `scripts/check-gates.ps1`, `.editorconfig`.
 
@@ -126,7 +126,7 @@ Residual: one-off silence CPU improved roughly 6x but remains 30.55% of one core
 
 CLI, IPC, overlay, tray, microphone-stream and installer smoke checks were exercised on the release and debug builds as recorded in [docs/TESTING.md](docs/TESTING.md). Recoverable Windows capture notifications (`Xrun`, `RealtimeDenied`, `DeviceChanged`) are ignored so drivers such as Intel Smart Sound Technology no longer trigger a false `Microphone disconnected`; real failures close the capture stream.
 
-GitHub publication: the public repository is [null0xlab/Voice2Type](https://github.com/null0xlab/Voice2Type) with description and topics set. The Windows workflow (gates, installer build and artifact upload), Linux workflow (gates and `.deb`/`.tar.gz` packaging) and macOS workflow (gates and `.dmg`/`.zip` packaging) pass on `main`; private vulnerability reporting is enabled and issue forms are present. The workflows are structural checks and artifact builders for Linux and macOS, not runtime verification of those platforms.
+GitHub publication: the public repository is [null0xlab/Voice2Type](https://github.com/null0xlab/Voice2Type) with description and topics set. The Windows workflow (gates, installer build and artifact upload), Linux workflow (gates and `.deb`/`.tar.gz` packaging) and macOS workflow (gates and `.dmg`/`.zip` packaging) pass on `main`; private vulnerability reporting is enabled and issue forms are present. The first public release, [v0.1.0](https://github.com/null0xlab/Voice2Type/releases/tag/v0.1.0), attaches the Windows installer, Linux and macOS preview packages, `SHA256SUMS` and GitHub's source-code zip/tar.gz archives; release notes state that only Windows is runtime-verified. The workflows are structural checks and artifact builders for Linux and macOS, not runtime verification of those platforms.
 
 ## 9. Remaining work and known limitations
 
@@ -135,7 +135,7 @@ GitHub publication: the public repository is [null0xlab/Voice2Type](https://gith
 3. Add a committed benchmark harness (`tools/bench` or `--diagnose --bench`) and collect 60-second p50/p95 CPU, memory, wakeup, latency and battery measurements plus 30-minute network audits. Current numbers are single-machine 15-second samples.
 4. Residual CPU: one-off silence is 30.55% of one core and loaded continuous silence 3.4%; continue ASR/audio-thread optimisation if targeting the 1% loaded-idle budget.
 5. Finish native macOS and Linux backends: overlay, accessibility target/password checks, system watcher, monitor/work-area enumeration, held-modifier inspection, Wayland portals/layer shell and runtime verification. Current scaffolds are built/packaged by CI but not runtime-tested.
-6. Windows release hardening: code signing, upgrade-in-place and clean-machine uninstall tests, optional MSI/portable ZIP, SBOM/licence report, and review of duplicate dependency versions. No GitHub Release is published yet.
+6. Windows release hardening: code signing, upgrade-in-place and clean-machine uninstall tests, optional MSI/portable ZIP, SBOM/licence report, and review of duplicate dependency versions. Release v0.1.0 is published but unsigned.
 7. Native-speaker review of machine translations, especially long settings hints, errors and low-resource languages, remains welcome through [docs/LOCALIZATION.md](docs/LOCALIZATION.md).
 
 ## 10. Privacy note

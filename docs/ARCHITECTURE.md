@@ -124,7 +124,7 @@ Linux and macOS modules live under `src/linux/` and `src/macos/` with the same e
 
 - Shared/working pieces: clipboard snapshot through `clipboard-rs`, text and paste injection through `enigo` (Cmd+V on macOS, Ctrl+V on Linux), `global-hotkey`, `auto-launch`, and config/UI/core layers.
 - Partial or placeholder pieces on those targets: `overlay.rs` returns an error for `spawn_overlay` (the app falls back to tray-only), `target.rs` reports unknown/unavailable accessibility state, `watcher.rs` does not emit system lock/power events, `window.rs` returns fallback monitor geometry, and `input.rs` does not inspect held modifiers. There is no Wayland portal/layer-shell integration.
-- These targets are not runtime-verified. Packaging scripts and CI workflows exist under `packaging/linux`, `packaging/macos` and `.github/workflows` to build `.deb`/`.tar.gz` and `.dmg`/`.zip` artifacts once the backends are completed and tested.
+- These targets are not runtime-verified. Packaging scripts and CI workflows exist under `packaging/linux`, `packaging/macos` and `.github/workflows`; the tag-triggered release workflow attaches the resulting `.deb`/`.tar.gz` and `.dmg`/`.zip` packages to GitHub Releases as unverified preview assets alongside the Windows installer and source archives.
 
 ## UI layer
 

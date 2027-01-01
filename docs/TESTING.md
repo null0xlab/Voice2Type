@@ -23,11 +23,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check-gates.ps1
 
 `scripts/check-gates.ps1` stops at the first failure and throws if `cargo-deny` is missing instead of silently skipping it.
 
-GitHub Actions runs three workflows:
+GitHub Actions runs four workflows:
 
 - `.github/workflows/windows.yml` runs formatting, comment lint, clippy, tests and `cargo deny check` (installed with `taiki-e/install-action`) on `windows-latest` with MSYS2 MinGW-w64, builds the release executable and NSIS installer, and uploads `Voice2Type-Windows`.
 - `.github/workflows/linux.yml` installs GTK3, AppIndicator, ALSA, xdo and pkg-config development packages, sets `RUSTUP_TOOLCHAIN=1.95.0` to override the Windows-only `rust-toolchain.toml`, runs formatting, comment lint, clippy and tests, then packages `.deb` and `.tar.gz` artifacts. This is a structural porting baseline; Linux runtime behavior is not verified.
 - `.github/workflows/macos.yml` sets `RUSTUP_TOOLCHAIN=1.95.0` to override the Windows-only `rust-toolchain.toml`, runs formatting, comment lint, clippy and tests on `macos-latest`, then packages `.dmg` and `.zip` artifacts. This is a structural porting baseline; macOS runtime behavior is not verified.
+- `.github/workflows/release.yml` runs on `v*` tag pushes, builds the Windows installer, Linux `.deb`/`.tar.gz` and macOS `.dmg`/`.zip` on their native runners, generates `SHA256SUMS`, and publishes them as GitHub Release assets together with GitHub's source-code archives. Release notes live in `docs/releases/<version>.md`.
 
 ### What each gate enforces
 
