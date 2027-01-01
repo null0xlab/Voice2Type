@@ -12,7 +12,7 @@ This log records what was actually built, what was measured, which gates were ru
 | Area | State | Evidence |
 | --- | --- | --- |
 | Workspace and pinned inputs | Built | 5 workspace crates plus `xtask`; Rust 1.95.0; TinyASR vendored at `ded454fb883c967cbb970a866170ada4b7f85fc9`; model revision `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239` |
-| Windows build and gates | Passing locally | `cargo fmt`, `cargo xtask lint-comments`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (152 tests), `cargo deny check`, `python tools/i18n/i18n.py validate` (244 keys x 249 languages) on 2027-01-01 |
+| Windows build and gates | Passing locally and in GitHub Actions | `cargo fmt`, `cargo xtask lint-comments`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (152 tests), `cargo deny check`, `python tools/i18n/i18n.py validate` (244 keys x 249 languages) on 2027-01-01; Windows, Linux and macOS workflows pass on `main` |
 | M0 proof of concept | Partially accepted on Windows only | `docs/reports/m0-*.json`; Bengali exact-match gap remains and is documented in the benchmark record |
 | M1 Windows core alpha | Implemented; acceptance matrix partly executed | Code and unit tests exist; verified checks and gaps below |
 | M2 continuous listening, full settings, lifecycle | Implemented; acceptance matrix partly executed | Five-tab settings, three-step onboarding, interface localization, preview, continuous mode, tray, hidden mic and switch-language shortcut implemented |
@@ -126,6 +126,8 @@ Residual: one-off silence CPU improved roughly 6x but remains 30.55% of one core
 
 CLI, IPC, overlay, tray, microphone-stream and installer smoke checks were exercised on the release and debug builds as recorded in [docs/TESTING.md](docs/TESTING.md). Recoverable Windows capture notifications (`Xrun`, `RealtimeDenied`, `DeviceChanged`) are ignored so drivers such as Intel Smart Sound Technology no longer trigger a false `Microphone disconnected`; real failures close the capture stream.
 
+GitHub publication: the public repository is [null0xlab/Voice2Type](https://github.com/null0xlab/Voice2Type) with description and topics set. The Windows workflow (gates, installer build and artifact upload), Linux workflow (gates and `.deb`/`.tar.gz` packaging) and macOS workflow (gates and `.dmg`/`.zip` packaging) pass on `main`; private vulnerability reporting is enabled and issue forms are present. The workflows are structural checks and artifact builders for Linux and macOS, not runtime verification of those platforms.
+
 ## 9. Remaining work and known limitations
 
 1. Resolve the Bengali short-fixture surface-form gap or document an explicit normalisation rule; investigate Bengali finalization latency on reference hardware.
@@ -135,7 +137,6 @@ CLI, IPC, overlay, tray, microphone-stream and installer smoke checks were exerc
 5. Finish native macOS and Linux backends: overlay, accessibility target/password checks, system watcher, monitor/work-area enumeration, held-modifier inspection, Wayland portals/layer shell and runtime verification. Current scaffolds are built/packaged by CI but not runtime-tested.
 6. Windows release hardening: code signing, upgrade-in-place and clean-machine uninstall tests, optional MSI/portable ZIP, SBOM/licence report, and review of duplicate dependency versions. No GitHub Release is published yet.
 7. Native-speaker review of machine translations, especially long settings hints, errors and low-resource languages, remains welcome through [docs/LOCALIZATION.md](docs/LOCALIZATION.md).
-8. Publish the repository, verify GitHub Actions on Windows/Linux/macOS, enable private vulnerability reporting and confirm issue forms on GitHub.
 
 ## 10. Privacy note
 
