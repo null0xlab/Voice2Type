@@ -30,7 +30,7 @@ jobs:
       RUSTUP_TOOLCHAIN: 1.95.0
       V2T_REQUIRE_ALL_GLYPHS: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install system libraries and fonts
         run: |
           sudo apt-get update
