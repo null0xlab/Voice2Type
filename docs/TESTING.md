@@ -26,9 +26,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check-gates.ps1
 GitHub Actions runs four workflows:
 
 - `.github/workflows/windows.yml` runs formatting, comment lint, clippy, tests and `cargo deny check` (installed with `taiki-e/install-action`) on `windows-latest` with MSYS2 MinGW-w64, builds the release executable and NSIS installer, and uploads `Voice2Type-Windows`.
-- `.github/workflows/linux.yml` installs GTK3, AppIndicator, ALSA, xdo and pkg-config development packages, sets `RUSTUP_TOOLCHAIN=1.95.0` to override the Windows-only `rust-toolchain.toml`, runs formatting, comment lint, clippy and tests, then packages `.deb` and `.tar.gz` artifacts. This is a structural porting baseline; Linux runtime behavior is not verified.
-- `.github/workflows/macos.yml` sets `RUSTUP_TOOLCHAIN=1.95.0` to override the Windows-only `rust-toolchain.toml`, runs formatting, comment lint, clippy and tests on `macos-latest`, then packages `.dmg` and `.zip` artifacts. This is a structural porting baseline; macOS runtime behavior is not verified.
-- `.github/workflows/release.yml` runs on `v*` tag pushes, builds the Windows installer, Linux `.deb`/`.tar.gz` and macOS `.dmg`/`.zip` on their native runners, generates `SHA256SUMS`, and publishes them as GitHub Release assets together with GitHub's source-code archives. Release notes live in `docs/releases/<version>.md`.
+- `.github/workflows/linux.yml` installs GTK3, AppIndicator, ALSA, xdo, pkg-config, `rpm` and Noto fonts, sets `RUSTUP_TOOLCHAIN=1.95.0` to override the Windows-only `rust-toolchain.toml`, runs formatting, comment lint, clippy and the full test suite (including the 249-language native-name glyph check) on Ubuntu 24.04 for x86-64 and arm64, then packages `.deb`, `.rpm` and `.tar.gz` artifacts. For the 0.1.0 revision this workflow passed on both architectures; it is build and test coverage only, not Linux runtime verification.
+- `.github/workflows/macos.yml` sets `RUSTUP_TOOLCHAIN=1.95.0` to override the Windows-only `rust-toolchain.toml`, runs formatting, comment lint, clippy and the full test suite on `macos-latest`, then packages the universal `.dmg` and `.zip` artifacts. For the 0.1.0 revision this workflow passed; it is build and test coverage only, not macOS runtime verification.
+- `.github/workflows/release.yml` runs on `v*` tag pushes, builds the Windows installer, Linux `.deb`/`.rpm`/`.tar.gz` for x86-64 and arm64 and the macOS universal `.dmg`/`.zip` on their native runners, generates `SHA256SUMS`, and uploads or replaces them on the GitHub Release together with GitHub's source-code archives. Release notes live in `docs/releases/<version>.md`.
 
 ### What each gate enforces
 
@@ -194,6 +194,6 @@ The following are known verification gaps rather than passing tests:
 - Continuous-listening edge cases: device loss and hot-plug, lock/suspend and resume, user pause survival, no-indicator refusal.
 - Committed performance harness, 60-second p50/p95 runs, wakeups, battery, latency and 30-minute network audits from PLAN section 10. Current single-machine measurements are in `docs/benchmarks/`.
 - Interactive installer/uninstaller wizard click-through (silent install, upgrade-in-place, keep-data and delete-data uninstall were exercised programmatically), code signing and notarization, and the interactive microphone-meter/theme/interface-language controls inside the real window beyond the screenshot review.
-- macOS, Linux X11 and Wayland runtime behavior. CI compiles and packages the scaffold, but nothing there is runtime-verified.
+- macOS, Linux X11 and Wayland runtime behavior. CI compiles, tests and packages the scaffold on Ubuntu 24.04 (x86-64 and arm64) and macOS, but nothing there is runtime-verified.
 
 See [../IMPLEMENTATION_LOG.md](../IMPLEMENTATION_LOG.md) for the current open-issue list.

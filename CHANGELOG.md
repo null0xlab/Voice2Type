@@ -49,11 +49,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Old local install leftovers were identified: the earlier NSIS build left `%LOCALAPPDATA%\com.guchang233.voice2type` (WebView2 cache) and the shared profile `%APPDATA%\voice2type\Voice2Type` behind, and the previous uninstaller did not remove the autostart value or prompt for profile data; the new uninstaller handles all of these.
 - Download worker errors for unknown catalog packs and shared speech-detector failures now pass through the interface translation catalog.
 - NSIS language includes are generated as UTF-8 with BOM so non-ASCII and RTL installer strings compile correctly.
+- Linux builds loaded only one Noto font per script group, so scripts such as Devanagari had no font on Ubuntu; every script now has its own fallback stack and Linux CI runs the 249-language missing-glyph layout test. macOS packaging now creates `dist/macos` before `lipo` merges the universal binary.
 - Settings window UI layout no longer runs while hidden, and overlay animation no longer reallocates/copies the pixel buffer every frame.
 
 ### Known limitations
 
-- Only the Windows backend is implemented and runtime-verified; macOS and Linux have partial, unverified port scaffolds that compile and package in CI. Linux Wayland capability tiers, portals and layer-shell are not implemented.
+- Only the Windows backend is implemented and runtime-verified; macOS and Linux have partial port scaffolds that compile, pass the test suite and package in CI, but are not runtime-verified. Linux Wayland capability tiers, portals and layer-shell are not implemented.
 - The Bengali short fixture does not match the FLEURS reference exactly in surface form (numerals, spacing and punctuation); Bengali finalization latency remains above the 450 ms target and needs reference-hardware investigation.
 - One-off listening silence CPU is 30.55% of one core and loaded continuous silence is 3.4%; a 60-second p50/p95 benchmark suite, wakeups, battery and 30-minute network audits remain open.
 - The Windows installer is unsigned, and macOS packages are not notarized. Interactive installer wizard pages were not clicked through; Linux and macOS install/uninstall scripts were syntax-checked only and not run on those systems.
