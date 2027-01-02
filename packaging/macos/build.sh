@@ -6,6 +6,7 @@ VERSION="${VERSION:-0.1.0}"
 OUT="$ROOT/dist/macos"
 APP="$OUT/Voice2Type.app"
 STAGE="$OUT/dmg-stage"
+mkdir -p "$OUT"
 TARGETS="${V2T_MACOS_TARGETS:-}"
 BIN=""
 if [ -n "$TARGETS" ]; then
