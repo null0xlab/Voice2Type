@@ -169,7 +169,7 @@ With no running instance, `--autostart` launches the resident app and stays runn
 
 ## Performance and Size
 
-The reported "228 MB" was the unstripped **debug** executable (`target\debug\voice2type.exe`). The release profile (thin LTO, `strip = true`, `codegen-units = 1`) produces an executable of 19,265,024 bytes (19.27 MB) and the NSIS installer compresses it to 8,360,035 bytes (8.36 MB) after the second UI pass (previously 18,267,136 and 7,994,288 bytes) - still well under the 20 MB target. Speech models are never included in the installer; they are downloaded separately on request.
+The reported "228 MB" was the unstripped **debug** executable (`target\debug\voice2type.exe`). The release profile (thin LTO, `strip = true`, `codegen-units = 1`) produces an executable of 19,269,120 bytes (19.27 MB) and the NSIS installer compresses it to 8,360,285 bytes (8.36 MB) after the second UI pass (previously 18,267,136 and 7,994,288 bytes) - still well under the 20 MB target. Speech models are never included in the installer; they are downloaded separately on request.
 
 Measured before/after improvements on Windows 11 x86-64 from the first optimisation pass (details, method and limitations in [docs/benchmarks/2027-01-01-windows-x86_64.md](docs/benchmarks/2027-01-01-windows-x86_64.md)); the second UI pass (grouped Settings cards, three-step setup, bidi, download progress) was measured separately in the same record:
 

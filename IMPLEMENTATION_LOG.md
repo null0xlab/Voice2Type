@@ -1,6 +1,6 @@
 # Voice2Type Implementation Log
 
-- Last updated: 2027-01-02. The latest UI pass (grouped Settings, three-step setup, application-drawn bidi, native overlay drag, parallel downloads, layout test, rebuilt installer and refreshed logo assets) is recorded in [docs/benchmarks/2027-01-01-windows-x86_64.md](docs/benchmarks/2027-01-01-windows-x86_64.md); the final local Windows build was `voice2type.exe` 19,265,024 bytes and `Voice2Type-Setup-0.1.0.exe` 8,360,035 bytes. Earlier date note: 2027-01-01 (runtime logs written in UTC may show 2026-12-31)
+- Last updated: 2027-01-02. The latest UI pass (grouped Settings, three-step setup, application-drawn bidi, native overlay drag, parallel downloads, layout test, rebuilt installer and refreshed logo assets) is recorded in [docs/benchmarks/2027-01-01-windows-x86_64.md](docs/benchmarks/2027-01-01-windows-x86_64.md); the final local Windows build was `voice2type.exe` 19,269,120 bytes and `Voice2Type-Setup-0.1.0.exe` 8,360,285 bytes. Earlier date note: 2027-01-01 (runtime logs written in UTC may show 2026-12-31)
 - Specification: [PLAN.md](PLAN.md) (Phase 1, plan date 2026-12-31), with the scope updates delivered in this session recorded below
 - Application: Voice2Type, executable `voice2type`, bundle id `dev.voice2type.app`, version `0.1.0`
 - Licence: MIT (application code, official Voice2Type logo assets and documentation); vendored TinyASR remains Apache-2.0 and FLEURS fixtures remain CC-BY-4.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE)
